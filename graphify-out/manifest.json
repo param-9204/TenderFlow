@@ -162,9 +162,9 @@
     "semantic_hash": ""
   },
   "src/features/tenders/OverviewTab.tsx": {
-    "mtime": 1796042437.6093256,
-    "seen": 1796045166.5137525,
-    "ast_hash": "04038cfa4354b606a3d65674aaeeba09",
+    "mtime": 1796647297.3935435,
+    "seen": 1796647330.5624857,
+    "ast_hash": "95ec88e5cf2ea40ec4d4096b7b33af61",
     "semantic_hash": ""
   },
   "src/features/tenders/TenderFormPage.tsx": {
@@ -615,6 +615,12 @@
     "mtime": 1796638874.8622828,
     "seen": 1796638955.9643886,
     "ast_hash": "dd55ad87742dd215204b8d43d802329f",
+    "semantic_hash": ""
+  },
+  "vercel.json": {
+    "mtime": 1796645203.4686358,
+    "seen": 1796647330.5727038,
+    "ast_hash": "3ce034f37a6661efc8073a99b87d2c87",
     "semantic_hash": ""
   },
   "package-lock.json": {

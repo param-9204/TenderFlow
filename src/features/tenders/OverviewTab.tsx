@@ -1,23 +1,25 @@
 import * as React from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Archive, CalendarClock, OctagonX, Pencil, UserPlus } from 'lucide-react';
+import {
+  Archive, Building2, CalendarClock, Flag, Globe, OctagonX, Pencil, Receipt, ShieldCheck, StickyNote, Timer, UserPlus, UserRound, Wallet,
+} from 'lucide-react';
 import { useAuth } from '@/app/auth';
 import { rpc } from '@/lib/supabase';
-import { fmtDate, fmtDateTime, localInputToIso } from '@/lib/dates';
+import { daysRemaining, deadlineLabel, fmtDate, fmtDateTime, localInputToIso } from '@/lib/dates';
 import { fmtMoney } from '@/lib/money';
 import { humanize } from '@/lib/status';
 import { isFinal } from '@/lib/workflow';
-import { notSpecified } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { useAction } from '@/lib/useAction';
 import { MAX_LEN } from '@/lib/validation';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, Input, Select } from '@/components/ui/form-controls';
-import { Card, CardBody, CardHeader, Dialog, Table, Td, Th } from '@/components/ui/layout';
+import { Badge, Card, CardBody, CardHeader, Dialog, Table, Td, Th, type Tone } from '@/components/ui/layout';
 import { DateTimePicker } from '@/components/ui/date-picker';
-import { KeyValue, ReasonDialog } from '@/components/common';
+import { ReasonDialog } from '@/components/common';
 import { useInvalidateAccess, useProfiles, useTeams, profileName } from '@/features/users/api';
-import { categoryLabel } from '@/types/tender';
+import { categoryLabel, type Tender } from '@/types/tender';
 import type { TabProps } from './types';
 import { useAssignments, useDeadlineHistory, useInvalidateTender } from './api';
 
@@ -69,33 +71,7 @@ export function OverviewTab({ tender: t }: TabProps) {
         </Card>
       )}
 
-      <Card>
-        <CardHeader title="Tender details" />
-        <CardBody>
-          <KeyValue
-            items={[
-              ['Category', categoryLabel(t.category)],
-              ['Source', `${humanize(t.source_type)}${t.portal_name ? ` · ${t.portal_name}` : ''}`],
-              ['Portal', <PortalLink url={t.portal_url} />],
-              ['Location', [t.location, t.city, t.state].filter(Boolean).join(', ') || 'Not specified'],
-              ['Estimated value', fmtMoney(t.estimated_value, t.currency)],
-              ['Buyer', notSpecified(t.buyer_name)],
-              ['Department', notSpecified(t.buyer_department)],
-              ['EMD', t.emd_amount ? fmtMoney(t.emd_amount, t.currency) : 'Not specified'],
-              ['Tender fee', fmtMoney(t.tender_fee, t.currency)],
-              ['Bid validity', t.bid_validity_days ? `${t.bid_validity_days} days` : 'Not specified'],
-              ['Completion period', notSpecified(t.completion_period)],
-              ['Publication date', fmtDate(t.publication_date)],
-              ['Bid opening', fmtDateTime(t.bid_opening_at, t.timezone)],
-              ['Timezone', t.timezone],
-              ['Contact', [t.contact_name, t.contact_email, t.contact_phone].filter(Boolean).join(' · ') || 'Not specified'],
-              ['Priority', humanize(t.priority)],
-              ['Owner', profileName(profiles.data, t.manager_id)],
-            ]}
-          />
-          {t.notes && <p className="mt-5 border-t border-border pt-4 text-sm whitespace-pre-wrap">{t.notes}</p>}
-        </CardBody>
-      </Card>
+      <TenderDetailsCard t={t} owner={t.manager_id ? profileName(profiles.data, t.manager_id) : null} />
 
       {isAdmin && <AccessCard tenderId={t.id} />}
       <DeadlineHistoryCard tenderId={t.id} tz={t.timezone} />
@@ -271,6 +247,119 @@ function DeadlineHistoryCard({ tenderId, tz }: { tenderId: string; tz: string })
         </tbody>
       </Table>
     </Card>
+  );
+}
+
+const PRIORITY_TONE: Record<string, Tone> = { CRITICAL: 'danger', HIGH: 'warning', MEDIUM: 'neutral', LOW: 'neutral' };
+
+/**
+ * Key facts first (money, dates, terms) as tiles, then the rest grouped by who/where/when.
+ * Submission deadline and estimated value already sit in the page header, so they are not repeated here.
+ */
+function TenderDetailsCard({ t, owner }: { t: Tender; owner: string | null }) {
+  const openingDays = daysRemaining(t.bid_opening_at, t.timezone);
+  const showCountdown = openingDays !== null && !isFinal(t.overall_status);
+  const location = [t.location, t.city, t.state].filter(Boolean).join(', ');
+
+  return (
+    <Card>
+      <CardHeader title="Tender details" />
+      <CardBody className="space-y-6">
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          <KeyFact icon={Wallet} label="EMD" value={t.emd_amount ? fmtMoney(t.emd_amount, t.currency) : null} strong />
+          <KeyFact icon={Receipt} label="Tender fee" value={t.tender_fee ? fmtMoney(t.tender_fee, t.currency) : null} />
+          <KeyFact
+            icon={CalendarClock}
+            label="Bid opening"
+            value={t.bid_opening_at ? fmtDateTime(t.bid_opening_at, t.timezone) : null}
+            extra={showCountdown && (
+              <Badge tone={openingDays! < 0 ? 'neutral' : openingDays! <= 3 ? 'warning' : 'success'}>
+                {deadlineLabel(t.bid_opening_at, t.timezone)}
+              </Badge>
+            )}
+          />
+          <KeyFact icon={ShieldCheck} label="Bid validity" value={t.bid_validity_days ? `${t.bid_validity_days} days` : null} />
+          <KeyFact icon={Timer} label="Completion period" value={t.completion_period} />
+          <KeyFact
+            icon={Flag}
+            label="Priority"
+            value={<Badge tone={PRIORITY_TONE[t.priority] ?? 'neutral'} className="text-sm">{humanize(t.priority)}</Badge>}
+          />
+        </dl>
+
+        <div className="grid gap-6 border-t border-border pt-5 md:grid-cols-3">
+          <DetailGroup icon={Building2} title="Buyer">
+            <Detail label="Buyer" value={t.buyer_name} emphasis />
+            <Detail label="Department" value={t.buyer_department} />
+            <Detail label="Reference" value={t.buyer_reference} mono />
+            <Detail label="Location" value={location || null} />
+          </DetailGroup>
+          <DetailGroup icon={Globe} title="Source">
+            <Detail label="Category" value={categoryLabel(t.category)} />
+            <Detail label="Source" value={`${humanize(t.source_type)}${t.portal_name ? ` · ${t.portal_name}` : ''}`} />
+            <Detail label="Portal" value={t.portal_url ? <PortalLink url={t.portal_url} /> : null} />
+            <Detail label="Published" value={t.publication_date ? fmtDate(t.publication_date) : null} />
+            <Detail label="Timezone" value={t.timezone} />
+          </DetailGroup>
+          <DetailGroup icon={UserRound} title="Contact and owner">
+            <Detail label="Contact" value={t.contact_name} />
+            <Detail label="Email" value={t.contact_email && <a className="break-all underline decoration-accent decoration-2 underline-offset-4" href={`mailto:${t.contact_email}`}>{t.contact_email}</a>} />
+            <Detail label="Phone" value={t.contact_phone && <a className="underline decoration-accent decoration-2 underline-offset-4" href={`tel:${t.contact_phone}`}>{t.contact_phone}</a>} />
+            <Detail label="Owner" value={owner} emphasis />
+          </DetailGroup>
+        </div>
+
+        {t.notes && (
+          <div className="rounded-md border-l-4 border-accent bg-accent-soft/60 px-4 py-3">
+            <p className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-muted uppercase">
+              <StickyNote className="h-3.5 w-3.5" aria-hidden /> Notes
+            </p>
+            <p className="mt-1 text-sm whitespace-pre-wrap break-words">{t.notes}</p>
+          </div>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+type IconType = React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+
+/** A highlighted tile for a fact people check before bidding. Missing values stay quiet so filled ones stand out. */
+function KeyFact({ icon: Icon, label, value, extra, strong }: { icon: IconType; label: string; value: React.ReactNode; extra?: React.ReactNode; strong?: boolean }) {
+  const missing = value === null || value === undefined || value === '';
+  return (
+    <div className={cn('flex min-w-0 flex-col gap-1 rounded-lg border px-4 py-3', missing ? 'border-dashed border-border bg-surface' : strong ? 'border-accent bg-accent-soft' : 'border-border bg-bg/70')}>
+      <dt className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-muted uppercase">
+        <Icon className={cn('h-3.5 w-3.5', missing ? 'text-faint' : 'text-accent-strong')} aria-hidden /> {label}
+      </dt>
+      <dd className={cn('tabular break-words', missing ? 'text-sm text-faint' : 'text-base font-semibold text-ink')}>
+        {missing ? 'Not specified' : value}
+      </dd>
+      {extra && <dd>{extra}</dd>}
+    </div>
+  );
+}
+
+function DetailGroup({ icon: Icon, title, children }: { icon: IconType; title: string; children: React.ReactNode }) {
+  return (
+    <section className="min-w-0">
+      <h3 className="mb-3 flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-muted uppercase">
+        <Icon className="h-3.5 w-3.5 text-accent-strong" aria-hidden /> {title}
+      </h3>
+      <dl className="space-y-2.5">{children}</dl>
+    </section>
+  );
+}
+
+function Detail({ label, value, emphasis, mono }: { label: string; value: React.ReactNode; emphasis?: boolean; mono?: boolean }) {
+  const missing = value === null || value === undefined || value === '' || value === false;
+  return (
+    <div className="grid grid-cols-[6.5rem_1fr] gap-3 text-sm">
+      <dt className="text-muted">{label}</dt>
+      <dd className={cn('min-w-0 break-words', missing ? 'text-faint' : emphasis ? 'font-semibold text-ink' : 'text-ink', mono && !missing && 'font-mono text-[13px]')}>
+        {missing ? 'Not specified' : value}
+      </dd>
+    </div>
   );
 }
 
