@@ -1,0 +1,26 @@
+project_id = "tenderflow"
+
+[api]
+port = 54321
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/reset-password", "http://localhost:5173/change-password", "http://192.168.4.16:5173/reset-password", "http://192.168.4.16:5173/change-password"]
+enable_signup = false
+minimum_password_length = 8
+
+[auth.email]
+enabled = true
+enable_confirmations = true
+
+# Secret-header protected; called from CLI/CI, never the browser.
+[functions.bootstrap-super-admin]
+verify_jwt = false
+
+# Service-to-service: secret key checked in code.
+[functions.storage-cleanup]
+verify_jwt = false

@@ -1,0 +1,10 @@
+flowchart LR
+    NS[NOT_STARTED] -->|Link document| IP[IN_PROGRESS]
+    NS -->|Link uploaded document| UP[UPLOADED]
+    IP -->|Version uploaded| UP
+    UP -->|Accept| AC[ACCEPTED]
+    UP -->|Reject / revise + reason| RJ[REJECTED / REVISION_REQUIRED] --> UP
+    AC -->|New version uploaded| UP
+    AC -->|Expiry date passes| EX[EXPIRED] --> UP
+    NS -->|Admin: N/A + reason| NA[NOT_APPLICABLE]
+    NA -->|Reopen + reason| NS

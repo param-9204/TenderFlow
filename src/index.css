@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+/* SHALIGRAM brand: mostly neutrals, teal as the accent, red/coral for problems, gold for attention.
+   Teal, coral and gold are fills and marks only, never text on white. */
+@theme {
+  --color-bg: #f5f5f2;
+  --color-surface: #ffffff;
+  --color-sunken: #efeeea;
+  --color-border: #e4e3de;
+  --color-border-strong: #cfcdc6;
+  --color-ink: #161616;
+  --color-muted: #5c5b57;
+  --color-faint: #8b8a85;
+
+  --color-primary: #161616;
+  --color-primary-fg: #ffffff;
+  --color-accent: #64c4cd;
+  --color-accent-strong: #2f9ba5;
+  --color-accent-soft: #e4f4f5;
+
+  --color-success: #2f9ba5;
+  --color-success-soft: #e4f4f5;
+  --color-warning: #d6ad1c;
+  --color-warning-soft: #fcf2cc;
+  --color-danger: #f53953;
+  --color-danger-ink: #a3172c;
+  --color-danger-soft: #fde8eb;
+  --color-coral: #ff6758;
+  --color-info: #161616;
+
+  --font-sans: "Cabin", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* In the base layer so utilities such as focus:outline-none can override it
+   (unlayered CSS beats every Tailwind utility, which drew a second ring on inline grid editors). */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent-strong);
+    outline-offset: 2px;
+  }
+}
+
+::selection {
+  background: var(--color-accent-soft);
+}
+
+/* Thin scrollbars everywhere. Chrome/Edge/Safari use the ::-webkit rules (6px);
+   Firefox, which has no ::-webkit support, uses scrollbar-width. */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-faint);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-strong) transparent;
+  }
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

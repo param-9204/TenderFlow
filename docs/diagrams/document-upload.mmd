@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant U as Browser
+    participant F as Edge Function
+    participant DB as Supabase DB
+    participant S as S3 / MinIO
+    U->>U: SHA-256 of the file
+    U->>F: storage-upload-url (tender, file name, type, size, SHA-256)
+    F->>DB: permission, type, size check → version row PENDING
+    F-->>U: presigned PUT URL (5 min), signed for exact size, type and checksum
+    U->>S: PUT file (S3 rejects other bytes)
+    U->>F: storage-finalize-upload
+    F->>S: HeadObject (size, type, checksum) + first 16 bytes (file signature)
+    alt match
+        F->>DB: UPLOADED + S3 version id + audit
+    else mismatch
+        F->>S: delete object
+        F->>DB: FAILED
+    end
+    Note over U,S: Download: permission check + audit, 60 s presigned GET pinned to the S3 version

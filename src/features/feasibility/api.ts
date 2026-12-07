@@ -1,0 +1,73 @@
+import { useQuery } from '@tanstack/react-query';
+import { supabase, unwrap } from '@/lib/supabase';
+
+export type FeasibilityDecision = 'FEASIBLE' | 'NOT_FEASIBLE';
+export type CriterionStatus = 'FEASIBLE' | 'NOT_FEASIBLE';
+
+export interface FeasibilityAssessment {
+  id: string;
+  /** Older records can hold NEED_INFO or HOLD. */
+  result: FeasibilityDecision | 'NEED_INFO' | 'HOLD';
+  recommendation: string | null;
+  notes: string | null;
+  decided_by: string;
+  decided_at: string;
+}
+
+export interface FeasibilityCriterion {
+  id: string;
+  tender_id: string;
+  title: string;
+  description: string | null;
+  status: CriterionStatus;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+  created_by: string | null;
+}
+
+export const feasibilityKeys = {
+  all: (tenderId: string) => ['tender', tenderId, 'feasibility'] as const,
+  decisions: (tenderId: string) => ['tender', tenderId, 'feasibility', 'decisions'] as const,
+  criteria: (tenderId: string) => ['tender', tenderId, 'feasibility', 'criteria'] as const,
+};
+
+export function useFeasibilityDecisions(tenderId: string) {
+  return useQuery({
+    queryKey: feasibilityKeys.decisions(tenderId),
+    queryFn: async () =>
+      (await unwrap(supabase.from('feasibility_assessments').select('*').eq('tender_id', tenderId).order('decided_at', { ascending: false }))) as FeasibilityAssessment[],
+  });
+}
+
+export function useFeasibilityCriteria(tenderId: string) {
+  return useQuery({
+    queryKey: feasibilityKeys.criteria(tenderId),
+    queryFn: async () =>
+      (await unwrap(
+        supabase.from('feasibility_criteria').select('*').eq('tender_id', tenderId).order('sort_order').order('created_at'),
+      )) as FeasibilityCriterion[],
+  });
+}
+
+export async function saveCriterion(
+  tenderId: string,
+  id: string | undefined,
+  payload: { title: string; description: string | null; status: CriterionStatus },
+  sortOrder: number,
+) {
+  if (id) await unwrap(supabase.from('feasibility_criteria').update(payload).eq('id', id));
+  else await unwrap(supabase.from('feasibility_criteria').insert({ ...payload, tender_id: tenderId, sort_order: sortOrder }));
+}
+
+/** Saves one or more fields of an existing criterion (inline grid edits). */
+export async function updateCriterion(
+  id: string,
+  patch: Partial<Pick<FeasibilityCriterion, 'title' | 'description' | 'status'>>,
+) {
+  await unwrap(supabase.from('feasibility_criteria').update(patch).eq('id', id));
+}
+
+export async function deleteCriterion(id: string) {
+  await unwrap(supabase.from('feasibility_criteria').delete().eq('id', id));
+}

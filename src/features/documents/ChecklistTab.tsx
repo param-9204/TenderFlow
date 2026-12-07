@@ -1,0 +1,309 @@
+import * as React from 'react';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { ChevronDown, ChevronRight, Download, Eye, Link2, Plus, Send } from 'lucide-react';
+import { useAuth } from '@/app/auth';
+import { rpc } from '@/lib/supabase';
+import { downloadFile } from '@/lib/fileService';
+import { fmtDate, fmtDateTime } from '@/lib/dates';
+import { errorMessage } from '@/lib/utils';
+import { canEditStage, isBefore } from '@/lib/workflow';
+import { useAction } from '@/lib/useAction';
+import { Button } from '@/components/ui/button';
+import { Badge, Card, CardHeader, Dialog, Table, Td, Th } from '@/components/ui/layout';
+import { EmptyState, ErrorState, LoadingState, ReasonDialog } from '@/components/common';
+import { Pagination, useClientPagination } from '@/components/Pagination';
+import { ListButton } from '@/components/ui/popover';
+import { StatusBadge } from '@/components/StatusBadge';
+import type { Tender, TenderDocument } from '@/types/tender';
+import { useProfiles, profileName } from '@/features/users/api';
+import { useInvalidateTender, useTenderDocuments } from '@/features/tenders/api';
+import type { TabProps } from '@/features/tenders/types';
+import { UploadButton } from './UploadButton';
+import { GeneralDocumentsCard } from './DocumentsTab';
+import { ChecklistItemDialog } from './ChecklistItemDialog';
+import { ChecklistReviewDialog, NotApplicableDialog, ReopenDialog } from './ChecklistReviewActions';
+import { DocumentPreviewDialog, fileSize, uploadedVersions } from './DocumentPreview';
+import { CHECKLIST_DONE, DOC_CATEGORIES, docCategoryLabel, useChecklist, useChecklistBlockers, type ChecklistItem } from './api';
+
+const today = () => new Date().toISOString().slice(0, 10);
+const REVIEWABLE = ['UPLOADED', 'UNDER_REVIEW', 'REVISION_REQUIRED', 'REJECTED', 'EXPIRED'];
+
+/** Documents & checklist stage: what this tender needs, the files for each item (with versions), then mark as submitted. */
+export function DocumentsStageTab({ tender: t }: TabProps) {
+  const { can } = useAuth();
+  const items = useChecklist(t.id);
+  const blockers = useChecklistBlockers(t.id);
+  const docs = useTenderDocuments(t.id, { module: 'documents' });
+  const invalidate = useInvalidateTender();
+  const navigate = useNavigate();
+  const [editing, setEditing] = React.useState<Partial<ChecklistItem> | null>(null);
+  const [reviewing, setReviewing] = React.useState<ChecklistItem | null>(null);
+  const [naItem, setNaItem] = React.useState<ChecklistItem | null>(null);
+  const [reopening, setReopening] = React.useState<ChecklistItem | null>(null);
+  const [linking, setLinking] = React.useState<ChecklistItem | null>(null);
+  const [submitting, setSubmitting] = React.useState(false);
+  const [preview, setPreview] = React.useState<{ doc: TenderDocument; versionId?: string | null; acceptedId?: string | null } | null>(null);
+
+  const open = canEditStage(t, 'checklist');
+  const canEdit = open && can('checklist', 'update');
+  const canReview = open && can('document_reviews', 'update');
+  const list = React.useMemo(() => items.data ?? [], [items.data]);
+  const pager = useClientPagination(list, 25);
+
+  // The checklist key sits under the tender, so one tender refresh covers items, blockers and documents.
+  const refresh = () => invalidate(t.id);
+
+
+  if (items.isLoading) return <LoadingState />;
+  if (items.error) return <ErrorState error={items.error} onRetry={() => items.refetch()} />;
+  const mandatory = list.filter((i) => i.is_mandatory);
+  const done = mandatory.filter((i) => CHECKLIST_DONE.includes(i.status) && !(i.expiry_date && i.expiry_date < today())).length;
+  const blockerCount = blockers.data?.length ?? 0;
+  const pct = mandatory.length ? Math.round((done / mandatory.length) * 100) : 0;
+
+  return (
+    <div className="space-y-5">
+      {isBefore(t.overall_status, 'DOCUMENT_PREPARATION') && can('checklist', 'update') && (
+        <p className="rounded-md bg-sunken px-4 py-3 text-[13px] text-muted">
+          The checklist opens once feasibility is marked yes and the quotation is final.
+        </p>
+      )}
+
+      <Card>
+        <div className="flex flex-wrap items-center gap-5 px-5 py-4">
+          <div className="min-w-56 flex-1">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-sm font-semibold">Mandatory items ready</p>
+              <p className="text-sm tabular"><span className="font-semibold">{done}</span><span className="text-muted"> / {mandatory.length}</span></p>
+            </div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-label="Mandatory items ready" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${pct}%` }} />
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              {t.overall_status === 'SUBMITTED' ? 'Submitted. The checklist and its documents are locked.'
+                : !open ? 'Read only at this stage.'
+                : list.length === 0 ? 'Add the documents this tender asks for.'
+                : blockerCount > 0 ? `${blockerCount} mandatory item(s) still need a document that is accepted, or to be marked not applicable.`
+                : 'Everything mandatory is ready. Mark the tender as submitted once it is filed on the portal.'}
+            </p>
+          </div>
+          {canEdit && (
+            <Button variant="success" size="lg" disabled={blockerCount > 0 || list.length === 0} onClick={() => setSubmitting(true)}>
+              <Send className="h-4 w-4" /> Mark as submitted
+            </Button>
+          )}
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Checklist"
+          description="Every document this tender needs. Upload the file for each item (a new upload adds a version), then accept it. Accepted versions are what gets submitted."
+          actions={canEdit && can('checklist', 'create') && (
+            <Button size="sm" onClick={() => setEditing({ is_mandatory: true, category: 'OTHER' })}><Plus className="h-4 w-4" /> Add item</Button>
+          )}
+        />
+        {list.length === 0 ? (
+          <EmptyState title="No checklist items yet" description={open ? 'Add each document the tender asks for: registrations, EMD, tender fee, experience certificates, declarations…' : undefined} />
+        ) : (
+          <>
+            <Table>
+              <thead><tr><Th>Item</Th><Th>Status</Th><Th>Document</Th><Th>Owner · due</Th><Th className="text-right">Actions</Th></tr></thead>
+              <tbody>
+                {pager.pagedRows.map((i) => (
+                  <ChecklistRow
+                    key={i.id}
+                    item={i}
+                    tender={t}
+                    doc={docs.data?.find((d) => d.id === i.document_id)}
+                    canEdit={canEdit}
+                    canReview={canReview}
+                    onOpen={() => setEditing(i)}
+                    onLink={() => setLinking(i)}
+                    onReview={() => setReviewing(i)}
+                    onNotApplicable={() => setNaItem(i)}
+                    onReopen={() => setReopening(i)}
+                    onUploaded={refresh}
+                    onPreview={(doc, versionId) => setPreview({ doc, versionId, acceptedId: i.accepted_version_id })}
+                  />
+                ))}
+              </tbody>
+            </Table>
+            <Pagination page={pager.page} pageSize={pager.pageSize} total={pager.total} onPageChange={pager.setPage} onPageSizeChange={pager.setPageSize} label="items" />
+          </>
+        )}
+      </Card>
+
+      <GeneralDocumentsCard tender={t} />
+
+      {editing && <ChecklistItemDialog tenderId={t.id} value={editing} editable={canEdit} onClose={() => setEditing(null)} onSaved={refresh} />}
+      {reviewing && <ChecklistReviewDialog item={reviewing} onClose={() => setReviewing(null)} onDone={refresh} />}
+      {linking && <LinkDocumentDialog item={linking} docs={docs.data ?? []} onClose={() => setLinking(null)} onDone={refresh} />}
+      <NotApplicableDialog item={naItem} onClose={() => setNaItem(null)} onDone={refresh} />
+      <ReopenDialog item={reopening} onClose={() => setReopening(null)} onDone={refresh} />
+      {preview && (
+        <DocumentPreviewDialog doc={preview.doc} initialVersionId={preview.versionId} highlightVersionId={preview.acceptedId} onClose={() => setPreview(null)} />
+      )}
+      <ReasonDialog
+        open={submitting}
+        onOpenChange={setSubmitting}
+        title="Mark this tender as submitted"
+        description="Records the accepted version of every checklist document as the submitted bid. The tender, its checklist and documents are then locked."
+        confirmLabel="Mark as submitted"
+        required={false}
+        onConfirm={async (note) => {
+          await rpc('submit_tender', { p_tender_id: t.id, p_note: note || null });
+          await refresh();
+          toast.success('Tender submitted');
+          navigate(`/tenders/${t.id}/submitted`, { replace: true });
+        }}
+      />
+    </div>
+  );
+}
+
+function ChecklistRow({ item: i, tender: t, doc, canEdit, canReview, onOpen, onLink, onReview, onNotApplicable, onReopen, onUploaded, onPreview }: {
+  item: ChecklistItem;
+  tender: Tender;
+  doc: TenderDocument | undefined;
+  canEdit: boolean;
+  canReview: boolean;
+  onOpen: () => void;
+  onLink: () => void;
+  onReview: () => void;
+  onNotApplicable: () => void;
+  onReopen: () => void;
+  onUploaded: () => unknown;
+  onPreview: (doc: TenderDocument, versionId?: string | null) => void;
+}) {
+  const { can } = useAuth();
+  const profiles = useProfiles();
+  const [showVersions, setShowVersions] = React.useState(false);
+  const expired = !!i.expiry_date && i.expiry_date < today();
+  const isDone = CHECKLIST_DONE.includes(i.status);
+  const versions = doc ? uploadedVersions(doc) : [];
+  const latest = versions[0];
+
+  return (
+    <>
+    <tr className={isDone ? 'bg-bg/40' : undefined}>
+      <Td className="max-w-sm min-w-60">
+        <button className="text-left font-medium hover:underline hover:decoration-accent hover:decoration-2 hover:underline-offset-4" onClick={onOpen}>{i.title}</button>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {i.is_mandatory ? <Badge tone="neutral" dot={false} className="bg-ink/[.06] text-ink">Mandatory</Badge> : <Badge dot={false}>Optional</Badge>}
+          <Badge dot={false}>{docCategoryLabel(i.category)}</Badge>
+          {i.signature_required && <Badge dot={false}>Signature</Badge>}
+          {i.notarization_required && <Badge dot={false}>Notarised</Badge>}
+          {i.original_required && <Badge dot={false}>Original</Badge>}
+          {i.clause_ref && <Badge dot={false}>Clause {i.clause_ref}</Badge>}
+          {i.expiry_date && <Badge tone={expired ? 'danger' : 'neutral'} dot={expired}>{expired ? 'Expired' : 'Expires'} {fmtDate(i.expiry_date)}</Badge>}
+        </div>
+        {i.rejection_reason && !isDone && <p className="mt-1 text-xs text-danger-ink">Review: {i.rejection_reason}</p>}
+        {i.status === 'NOT_APPLICABLE' && i.na_reason && <p className="mt-1 text-xs text-muted">Not applicable: {i.na_reason}</p>}
+      </Td>
+      <Td><StatusBadge status={expired && i.status === 'ACCEPTED' ? 'EXPIRED' : i.status} /></Td>
+      <Td className="max-w-52">
+        {doc && latest ? (
+          <div className="min-w-0">
+            <button
+              type="button"
+              className="inline-flex max-w-full items-center gap-1.5 text-left hover:underline hover:decoration-accent hover:decoration-2 hover:underline-offset-4"
+              onClick={() => onPreview(doc, i.accepted_version_id ?? latest.id)}
+            >
+              <Eye className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
+              <span className="truncate">{latest.original_filename}</span>
+            </button>
+            <button
+              type="button"
+              className="mt-0.5 inline-flex items-center gap-0.5 text-xs text-muted hover:text-ink"
+              aria-expanded={showVersions}
+              onClick={() => setShowVersions((x) => !x)}
+            >
+              {showVersions ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+              v{latest.version_no} · {versions.length} version{versions.length === 1 ? '' : 's'}
+            </button>
+          </div>
+        ) : doc ? <Badge tone="warning">Upload pending</Badge> : <span className="text-muted">—</span>}
+      </Td>
+      <Td className="text-[13px] whitespace-nowrap">
+        <div>{i.owner_id ? profileName(profiles.data, i.owner_id) : <span className="text-muted">No owner</span>}</div>
+        {i.due_date && (
+          <div className="text-xs text-muted">
+            Due {fmtDate(i.due_date)}
+            {i.due_date < today() && !isDone && <Badge tone="danger" className="ml-1">Overdue</Badge>}
+          </div>
+        )}
+      </Td>
+      <Td>
+        <div className="flex flex-wrap justify-end gap-1">
+          {canEdit && !isDone && (
+            <>
+              {can('documents', 'create') && (
+                <UploadButton
+                  target={i.document_id ? { documentId: i.document_id } : { tenderId: t.id, moduleKey: 'documents', category: DOC_CATEGORIES.includes(i.category) ? i.category : 'OTHER', title: i.title }}
+                  label={i.document_id ? 'New version' : 'Upload'}
+                  onDone={async ({ documentId }) => {
+                    try {
+                      if (!i.document_id) await rpc('link_checklist_document', { p_item_id: i.id, p_document_id: documentId });
+                    } catch (e) {
+                      toast.error(errorMessage(e));
+                    }
+                    await onUploaded();
+                  }}
+                />
+              )}
+              {!i.document_id && <Button size="sm" variant="ghost" onClick={onLink}><Link2 className="h-4 w-4" /> Link</Button>}
+            </>
+          )}
+          {canReview && REVIEWABLE.includes(i.status) && i.document_id && <Button size="sm" variant="success" onClick={onReview}>Review</Button>}
+          {canReview && !isDone && <Button size="sm" variant="ghost" onClick={onNotApplicable}>N/A</Button>}
+          {canReview && isDone && <Button size="sm" variant="ghost" onClick={onReopen}>Reopen</Button>}
+        </div>
+      </Td>
+    </tr>
+    {showVersions && doc && versions.map((v) => (
+      <tr key={v.id} className="bg-bg/60">
+        <Td className="pl-8 text-xs" colSpan={2}>
+          <span className="font-medium tabular">v{v.version_no}</span> · {v.original_filename} · {fileSize(v.size_bytes)}
+          {v.id === i.accepted_version_id && <Badge tone="success" className="ml-2">Accepted</Badge>}
+          {v.id === doc.current_version_id && v.id !== i.accepted_version_id && <Badge className="ml-2" dot={false}>Latest</Badge>}
+        </Td>
+        <Td className="text-xs" colSpan={2}>{fmtDateTime(v.uploaded_at)} · {profileName(profiles.data, v.uploaded_by)}</Td>
+        <Td>
+          <div className="flex justify-end gap-1">
+            <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Preview version ${v.version_no}`} onClick={() => onPreview(doc, v.id)}><Eye className="h-4 w-4" /></Button>
+            <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Download version ${v.version_no}`} onClick={() => downloadFile(v.id).catch((e) => toast.error(errorMessage(e)))}><Download className="h-4 w-4" /></Button>
+          </div>
+        </Td>
+      </tr>
+    ))}
+    </>
+  );
+}
+
+/** Link a file already uploaded to the tender to a checklist item. */
+function LinkDocumentDialog({ item, docs, onClose, onDone }: { item: ChecklistItem; docs: TenderDocument[]; onClose: () => void; onDone: () => unknown }) {
+  const uploaded = docs.filter((d) => d.current_version_id);
+  const link = useAction((documentId: string) => rpc('link_checklist_document', { p_item_id: item.id, p_document_id: documentId }), {
+    success: 'Document linked',
+    onSuccess: async () => {
+      await onDone();
+      onClose();
+    },
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Link a document to “${item.title}”`} description="Use a file already uploaded to this tender.">
+      <ul className="space-y-1">
+        {uploaded.map((d) => (
+          <li key={d.id}>
+            <ListButton disabled={link.isPending} onClick={() => link.mutate(d.id)}>
+              <span>{d.title}</span> <span className="text-xs text-muted">{docCategoryLabel(d.category)}</span>
+            </ListButton>
+          </li>
+        ))}
+        {uploaded.length === 0 && <li className="text-sm text-muted">No uploaded documents on this tender yet.</li>}
+      </ul>
+    </Dialog>
+  );
+}
