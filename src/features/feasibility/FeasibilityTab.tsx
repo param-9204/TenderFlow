@@ -23,7 +23,7 @@ import { useInvalidateTender } from '@/features/tenders/api';
 import type { TabProps } from '@/features/tenders/types';
 import {
   deleteCriterion, saveCriterion, updateCriterion, useFeasibilityCriteria, useFeasibilityDecisions,
-  type CriterionStatus, type FeasibilityCriterion, type FeasibilityDecision,
+  type CriterionKind, type CriterionStatus, type FeasibilityCriterion, type FeasibilityDecision,
 } from './api';
 
 const CRITERION_STATUS: { value: CriterionStatus; label: string }[] = [
@@ -36,10 +36,26 @@ export function FeasibilityTab({ tender: t }: TabProps) {
   return (
     <div className="space-y-5">
       <DecisionCard tender={t} editable={can('feasibility', 'update') && canEditStage(t, 'feasibility')} />
-      <CriteriaCard tenderId={t.id} editable={canEditStage(t, 'criteria')} />
+      <CriteriaCard tenderId={t.id} kind="ELIGIBILITY" editable={canEditStage(t, 'criteria')} />
+      <CriteriaCard tenderId={t.id} kind="SCORE" editable={canEditStage(t, 'criteria')} />
     </div>
   );
 }
+
+const KIND_COPY: Record<CriterionKind, { title: string; empty: string; hint: string; noun: string }> = {
+  ELIGIBILITY: {
+    title: 'Tender criteria',
+    empty: 'No criteria recorded',
+    hint: 'What the tender asks for (eligibility, experience, turnover, technology…) and whether we can meet it.',
+    noun: 'criterion',
+  },
+  SCORE: {
+    title: 'Score criteria',
+    empty: 'No score criteria recorded',
+    hint: 'How bids are scored (marks per item, pass mark, technical/financial weightage) and whether we can score well on it.',
+    noun: 'score criterion',
+  },
+};
 
 /** Feasible yes / no. Yes moves the tender on; no stops it. */
 function DecisionCard({ tender: t, editable }: TabProps & { editable: boolean }) {
@@ -122,13 +138,17 @@ function DecisionCard({ tender: t, editable }: TabProps & { editable: boolean })
   );
 }
 
-function CriteriaCard({ tenderId, editable }: { tenderId: string; editable: boolean }) {
+function CriteriaCard({ tenderId, kind, editable }: { tenderId: string; kind: CriterionKind; editable: boolean }) {
   const { can } = useAuth();
   const confirm = useConfirm();
   const invalidate = useInvalidateTender();
+  const copy = KIND_COPY[kind];
+  // One query for both lists; each card shows its own kind. Rows saved before the kind column existed count as ELIGIBILITY.
   const criteria = useFeasibilityCriteria(tenderId);
+  const ofKind = React.useCallback((list: FeasibilityCriterion[]) => list.filter((c) => (c.kind ?? 'ELIGIBILITY') === kind), [kind]);
+  const filtered = { ...criteria, data: criteria.data ? ofKind(criteria.data) : undefined } as typeof criteria;
   const [editing, setEditing] = React.useState<Partial<FeasibilityCriterion> | null>(null);
-  const rows = criteria.data ?? [];
+  const rows = filtered.data ?? [];
   const notFeasible = rows.filter((r) => r.status === 'NOT_FEASIBLE').length;
   const remove = useAction((id: string) => deleteCriterion(id), { success: 'Criterion deleted', onSuccess: () => invalidate(tenderId) });
 
@@ -140,15 +160,15 @@ function CriteriaCard({ tenderId, editable }: { tenderId: string; editable: bool
   return (
     <Card>
       <CardHeader
-        title="Tender criteria"
+        title={copy.title}
         description={rows.length
           ? `${rows.length - notFeasible} feasible · ${notFeasible} not feasible for us`
-          : 'What the tender asks for (eligibility, experience, turnover, technology…) and whether we can meet it.'}
+          : copy.hint}
         actions={editable && can('feasibility', 'create') && (
-          <Button size="sm" onClick={() => setEditing({ status: 'FEASIBLE' })}>Add criterion</Button>
+          <Button size="sm" onClick={() => setEditing({ status: 'FEASIBLE' })}>Add {copy.noun}</Button>
         )}
       />
-      <QueryView query={criteria} empty={<EmptyState title="No criteria recorded" />}>
+      <QueryView query={filtered} empty={<EmptyState title={copy.empty} />}>
         {(list) => (
           <CriteriaGrid
             rows={list}
@@ -164,6 +184,7 @@ function CriteriaCard({ tenderId, editable }: { tenderId: string; editable: bool
       {editing && (
         <CriterionDialog
           tenderId={tenderId}
+          kind={kind}
           value={editing}
           editable={editable && can('feasibility', editing.id ? 'update' : 'create')}
           sortOrder={rows.length}
@@ -371,8 +392,9 @@ const criterionSchema = z.object({
 });
 type CriterionValues = z.infer<typeof criterionSchema>;
 
-function CriterionDialog({ tenderId, value: v, editable, sortOrder, onClose }: {
+function CriterionDialog({ tenderId, kind, value: v, editable, sortOrder, onClose }: {
   tenderId: string;
+  kind: CriterionKind;
   value: Partial<FeasibilityCriterion>;
   editable: boolean;
   sortOrder: number;
@@ -392,7 +414,7 @@ function CriterionDialog({ tenderId, value: v, editable, sortOrder, onClose }: {
   };
 
   const save = useAction(
-    (f: CriterionValues) => saveCriterion(tenderId, v.id, { title: f.title, description: f.description || null, status: f.status }, sortOrder),
+    (f: CriterionValues) => saveCriterion(tenderId, v.id, { title: f.title, description: f.description || null, status: f.status }, sortOrder, kind),
     { success: 'Criterion saved', onSuccess: done },
   );
   const remove = useAction((id: string) => deleteCriterion(id), { success: 'Criterion deleted', onSuccess: done });
@@ -403,7 +425,7 @@ function CriterionDialog({ tenderId, value: v, editable, sortOrder, onClose }: {
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={v.id ? (editable ? 'Edit criterion' : 'Criterion') : 'Add criterion'}
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`${v.id ? (editable ? 'Edit' : 'View') : 'Add'} ${KIND_COPY[kind].noun}`}
       footer={<>
         {v.id && editable && can('feasibility', 'delete') && (
           <Button variant="ghost" className="mr-auto text-danger-ink hover:bg-danger-soft" loading={remove.isPending} onClick={askRemove}>Delete</Button>

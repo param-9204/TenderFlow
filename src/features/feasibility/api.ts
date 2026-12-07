@@ -3,6 +3,8 @@ import { supabase, unwrap } from '@/lib/supabase';
 
 export type FeasibilityDecision = 'FEASIBLE' | 'NOT_FEASIBLE';
 export type CriterionStatus = 'FEASIBLE' | 'NOT_FEASIBLE';
+/** ELIGIBILITY = "Tender criteria", SCORE = "Score criteria". */
+export type CriterionKind = 'ELIGIBILITY' | 'SCORE';
 
 export interface FeasibilityAssessment {
   id: string;
@@ -17,6 +19,7 @@ export interface FeasibilityAssessment {
 export interface FeasibilityCriterion {
   id: string;
   tender_id: string;
+  kind: CriterionKind;
   title: string;
   description: string | null;
   status: CriterionStatus;
@@ -55,9 +58,10 @@ export async function saveCriterion(
   id: string | undefined,
   payload: { title: string; description: string | null; status: CriterionStatus },
   sortOrder: number,
+  kind: CriterionKind,
 ) {
   if (id) await unwrap(supabase.from('feasibility_criteria').update(payload).eq('id', id));
-  else await unwrap(supabase.from('feasibility_criteria').insert({ ...payload, tender_id: tenderId, sort_order: sortOrder }));
+  else await unwrap(supabase.from('feasibility_criteria').insert({ ...payload, kind, tender_id: tenderId, sort_order: sortOrder }));
 }
 
 /** Saves one or more fields of an existing criterion (inline grid edits). */
