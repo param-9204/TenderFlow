@@ -130,6 +130,13 @@ export function TenderListPage() {
         <TenderDocsCell tenderId={r.id} title={r.title} status={r.overall_status} count={docCounts.data?.[r.id]} />
       ),
     },
+    {
+      id: 'third_party_collaboration',
+      header: 'Third-party collaboration',
+      enableSorting: false,
+      // Blank when there is no third-party collaboration.
+      cell: ({ row: { original: r } }) => (r.third_party_collaboration ? <Badge tone="info">Yes</Badge> : null),
+    },
     { id: 'overall_status', header: 'Progress', cell: ({ row: { original: r } }) => <StageProgress row={r} /> },
     {
       id: 'priority',
