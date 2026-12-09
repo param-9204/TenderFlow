@@ -1,8 +1,9 @@
 import * as React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  Archive, Building2, CalendarClock, Flag, Globe, OctagonX, Pencil, Receipt, ShieldCheck, StickyNote, Timer, UserPlus, UserRound, Wallet,
+  Archive, Building2, Trash2, CalendarClock, Flag, Globe, OctagonX, Pencil, Receipt, ShieldCheck, StickyNote, Timer, UserPlus, UserRound, Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/app/auth';
 import { rpc } from '@/lib/supabase';
@@ -14,20 +15,20 @@ import { cn } from '@/lib/utils';
 import { useAction } from '@/lib/useAction';
 import { MAX_LEN } from '@/lib/validation';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Field, Input, Select } from '@/components/ui/form-controls';
+import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form-controls';
 import { Badge, Card, CardBody, CardHeader, Dialog, Table, Td, Th, type Tone } from '@/components/ui/layout';
 import { DateTimePicker } from '@/components/ui/date-picker';
 import { ReasonDialog } from '@/components/common';
 import { useInvalidateAccess, useProfiles, useTeams, profileName } from '@/features/users/api';
-import { categoryLabel, type Tender } from '@/types/tender';
+import { categoriesLabel, type Tender } from '@/types/tender';
 import type { TabProps } from './types';
-import { useAssignments, useDeadlineHistory, useInvalidateTender } from './api';
+import { tenderKeys, useAssignments, useDeadlineHistory, useInvalidateTender } from './api';
 
 export function OverviewTab({ tender: t }: TabProps) {
   const { can, isAdmin } = useAuth();
   const profiles = useProfiles();
   const invalidate = useInvalidateTender();
-  const [dialog, setDialog] = React.useState<'stop' | 'archive' | 'deadline' | 'assign' | null>(null);
+  const [dialog, setDialog] = React.useState<'stop' | 'archive' | 'deadline' | 'assign' | 'delete' | null>(null);
   const canUpdate = can('tenders', 'update');
 
   async function run(fn: string, args: Record<string, unknown>, msg: string) {
@@ -54,6 +55,13 @@ export function OverviewTab({ tender: t }: TabProps) {
               <OctagonX className="h-4 w-4" /> Stop tender
             </Button>
           )}
+        </div>
+      )}
+      {isAdmin && can('tenders', 'delete') && (
+        <div className="flex justify-end">
+          <Button variant="ghost" size="sm" className="text-danger-ink hover:bg-danger-soft" onClick={() => setDialog('delete')}>
+            <Trash2 className="h-4 w-4" /> Delete tender
+          </Button>
         </div>
       )}
       {!isAdmin && (
@@ -88,6 +96,7 @@ export function OverviewTab({ tender: t }: TabProps) {
       <ReasonDialog open={dialog === 'archive'} onOpenChange={(o) => !o && setDialog(null)} title="Archive tender" description="Archived tenders keep their history and are hidden from the default list." onConfirm={(r) => run('archive_tender', { p_tender_id: t.id, p_reason: r }, 'Tender archived')} />
       <DeadlineDialog open={dialog === 'deadline'} onClose={() => setDialog(null)} tz={t.timezone} onConfirm={(kind, at, source, reason) => run('extend_deadline', { p_tender_id: t.id, p_kind: kind, p_new_at: at, p_source: source, p_reason: reason }, 'Deadline updated')} />
       <AssignDialog open={dialog === 'assign'} onClose={() => setDialog(null)} tenderId={t.id} />
+      {dialog === 'delete' && <DeleteTenderDialog tender={t} onClose={() => setDialog(null)} />}
     </div>
   );
 }
@@ -295,7 +304,8 @@ function TenderDetailsCard({ t, owner }: { t: Tender; owner: string | null }) {
             <Detail label="Location" value={location || null} />
           </DetailGroup>
           <DetailGroup icon={Globe} title="Source">
-            <Detail label="Category" value={categoryLabel(t.category)} />
+            <Detail label={t.categories?.length > 1 ? 'Categories' : 'Category'} value={categoriesLabel(t.categories, t.category)} />
+            <Detail label="Third-party collaboration" value={t.third_party_collaboration ? 'Yes' : 'No'} />
             <Detail label="Source" value={`${humanize(t.source_type)}${t.portal_name ? ` · ${t.portal_name}` : ''}`} />
             <Detail label="Portal" value={t.portal_url ? <PortalLink url={t.portal_url} /> : null} />
             <Detail label="Published" value={t.publication_date ? fmtDate(t.publication_date) : null} />
@@ -371,5 +381,54 @@ function PortalLink({ url }: { url: string | null }) {
     <a href={url} target="_blank" rel="noopener noreferrer" className="break-all underline decoration-accent decoration-2 underline-offset-4">
       {url}
     </a>
+  );
+}
+
+/**
+ * Permanent delete (admins). The tender number must be typed to confirm and a reason given; the database checks both,
+ * writes the audit entry and removes everything under the tender. Uploaded files stay in storage.
+ */
+function DeleteTenderDialog({ tender: t, onClose }: { tender: Tender; onClose: () => void }) {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [confirmText, setConfirmText] = React.useState('');
+  const [reason, setReason] = React.useState('');
+  const matches = confirmText.trim() === t.internal_number;
+  const remove = useAction(
+    () => rpc('delete_tender', { p_tender_id: t.id, p_confirm: confirmText.trim(), p_reason: reason.trim() }),
+    {
+      success: `Tender ${t.internal_number} deleted`,
+      onSuccess: async () => {
+        onClose();
+        navigate('/tenders', { replace: true });
+        qc.removeQueries({ queryKey: tenderKeys.detail(t.id) });
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: tenderKeys.lists }),
+          qc.invalidateQueries({ queryKey: ['dashboard'] }),
+        ]);
+      },
+    },
+  );
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && !remove.isPending && onClose()}
+      title={`Delete ${t.internal_number} permanently`}
+      description="This removes the tender and everything under it: feasibility, estimates and quotations, checklist, document records, comments and history. It cannot be undone. The audit log keeps a record. To hide a tender but keep its data, archive it instead."
+      footer={<>
+        <Button variant="outline" onClick={onClose} disabled={remove.isPending}>Cancel</Button>
+        <Button variant="danger" loading={remove.isPending} disabled={!matches || !reason.trim()} onClick={() => remove.mutate()}>Delete permanently</Button>
+      </>}
+    >
+      <div className="space-y-3">
+        <Field label={`Type ${t.internal_number} to confirm`} htmlFor="del-confirm">
+          <Input id="del-confirm" autoComplete="off" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} aria-invalid={confirmText !== '' && !matches} />
+        </Field>
+        <Field label="Reason" htmlFor="del-reason" hint="Recorded in the audit log">
+          <Textarea id="del-reason" maxLength={MAX_LEN.text} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+      </div>
+    </Dialog>
   );
 }

@@ -6,11 +6,14 @@ export type PricingMethod = 'MARKUP_ON_COST' | 'MARGIN_ON_PRICE';
 export interface BoqItemInput {
   /** Total effort for the line in person-hours. */
   total_hours: Num;
-  developers: Num;
+  /** Splits the hours for the duration only. Older lines; no longer edited. */
+  developers?: Num;
   hourly_rate: Num;
   overhead_pct: Num;
   contingency_pct: Num;
   tax_rate_pct: Num;
+  /** Lump sum added to hours × rate (Other lines only; 0 elsewhere). */
+  fixed_amount?: Num;
 }
 
 export interface ItemAmounts {
@@ -19,6 +22,10 @@ export interface ItemAmounts {
   overhead: Decimal;
   contingency: Decimal;
   cost: Decimal;
+  /** Tax on the line cost at its tax rate. Equals the version's allocated tax when no markup is applied. */
+  tax: Decimal;
+  /** Cost plus tax. */
+  total: Decimal;
   /** Calendar estimate at 8 hours a day, 1 dp. Display only. */
   durationDays: Decimal;
 }
@@ -27,17 +34,19 @@ export interface ItemAmounts {
 export const HOURS_PER_DAY = 8;
 
 /**
- * Mirrors the generated columns on estimate_items (each step rounded to 2 dp). Cost = total hours × rate; developers
+ * Mirrors the generated columns on estimate_items (each step rounded to 2 dp). Direct = total hours × rate + fixed amount; developers
  * split the work, so they change the duration (total ÷ developers ÷ 8 h), not the cost.
  */
 export function itemAmounts(i: BoqItemInput): ItemAmounts {
   const effortHours = round2(D(i.total_hours));
-  const direct = round2(D(i.total_hours).times(D(i.hourly_rate)));
+  const direct = round2(D(i.total_hours).times(D(i.hourly_rate)).plus(D(i.fixed_amount ?? 0)));
   const overhead = round2(direct.times(D(i.overhead_pct)).div(100));
   const contingency = round2(direct.times(D(i.contingency_pct)).div(100));
-  const devs = D(i.developers).gt(0) ? D(i.developers) : D(1);
+  const devs = D(i.developers ?? 1).gt(0) ? D(i.developers ?? 1) : D(1);
   const durationDays = D(i.total_hours).div(devs).div(HOURS_PER_DAY).toDecimalPlaces(1, Decimal.ROUND_HALF_UP);
-  return { effortHours, direct, overhead, contingency, cost: direct.plus(overhead).plus(contingency), durationDays };
+  const cost = direct.plus(overhead).plus(contingency);
+  const tax = round2(cost.times(D(i.tax_rate_pct)).div(100));
+  return { effortHours, direct, overhead, contingency, cost, tax, total: cost.plus(tax), durationDays };
 }
 
 export interface EstimateSummary {

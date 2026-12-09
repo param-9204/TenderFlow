@@ -34,6 +34,10 @@ const CATEGORY_LABELS: Record<string, string> = {
 /** Tender category label; unknown (older) codes are shown in readable form. */
 export const categoryLabel = (c: string | null | undefined) => (c ? (CATEGORY_LABELS[c] ?? humanize(c)) : '—');
 
+/** All categories of a tender, comma-separated. Falls back to the single (primary) category for older rows. */
+export const categoriesLabel = (cats: readonly string[] | null | undefined, primary?: string | null) =>
+  cats && cats.length ? cats.map(categoryLabel).join(', ') : categoryLabel(primary);
+
 export const SOURCES = ['GOV_PORTAL', 'GEM', 'EPROCUREMENT', 'WEBSITE', 'EMAIL', 'NEWSPAPER', 'REFERRAL', 'OTHER'] as const;
 export const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 
@@ -45,7 +49,10 @@ export interface Tender {
   buyer_name: string | null;
   buyer_department: string | null;
   buyer_reference: string | null;
+  /** First of categories; kept in sync by the database. */
   category: (typeof CATEGORIES)[number];
+  categories: (typeof CATEGORIES)[number][];
+  third_party_collaboration: boolean;
   source_type: (typeof SOURCES)[number];
   portal_name: string | null;
   portal_url: string | null;
@@ -86,6 +93,8 @@ export interface TenderListRow {
   buyer_name: string | null;
   buyer_reference: string | null;
   category: string;
+  categories: string[];
+  third_party_collaboration: boolean;
   city: string | null;
   state: string | null;
   estimated_value: string | null;

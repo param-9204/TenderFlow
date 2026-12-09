@@ -39,6 +39,28 @@ describe('item amounts', () => {
     expect(itemAmounts(item({ total_hours: '1.01', developers: '1', hourly_rate: '0.5' })).direct.toFixed(2)).toBe('0.51');
   });
 
+  it('adds a fixed amount to hours × rate before overhead (Other lines)', () => {
+    const a = itemAmounts(item({ total_hours: '10', hourly_rate: '1000', fixed_amount: '60000', overhead_pct: '5', tax_rate_pct: '18' }));
+    expect(a.direct.toFixed(2)).toBe('70000.00');
+    expect(a.overhead.toFixed(2)).toBe('3500.00');
+    expect(a.cost.toFixed(2)).toBe('73500.00');
+    expect(a.tax.toFixed(2)).toBe('13230.00');
+    expect(a.total.toFixed(2)).toBe('86730.00');
+  });
+
+  it('prices a fixed amount with no hours', () => {
+    const a = itemAmounts(item({ fixed_amount: '60000', tax_rate_pct: '18' }));
+    expect(a.direct.toFixed(2)).toBe('60000.00');
+    expect(a.total.toFixed(2)).toBe('70800.00');
+  });
+
+  it('line tax matches the version tax when no markup is applied', () => {
+    const lines = [item1, item2];
+    const s = summarize(lines, [], 'MARKUP_ON_COST', '0');
+    const lineTax = lines.map(itemAmounts).reduce((t, a) => t.plus(a.tax), D(0));
+    expect(lineTax.toFixed(2)).toBe(s.tax.toFixed(2));
+  });
+
   it('shows duration in days at 8 hours a day, 1 dp', () => {
     expect(itemAmounts(item({ total_hours: '13' })).durationDays.toFixed(1)).toBe('1.6');
   });

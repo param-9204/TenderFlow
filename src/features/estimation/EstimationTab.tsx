@@ -99,7 +99,7 @@ export function EstimationTab({ tender: t }: TabProps) {
       </div>
 
       {!current ? (
-        <EmptyState title="No estimate yet" description={canChange ? 'Start an estimate to add effort by role. You can do this before feasibility is decided.' : 'No estimate was prepared for this tender.'} />
+        <EmptyState title="No estimate yet" description={canChange ? 'Start an estimate to add development, AMC and other lines. You can do this before feasibility is decided.' : 'No estimate was prepared for this tender.'} />
       ) : (
         <>
           {current.status === 'SUPERSEDED' && (

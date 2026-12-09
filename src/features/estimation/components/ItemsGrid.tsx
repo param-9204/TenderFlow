@@ -2,29 +2,27 @@ import * as React from 'react';
 import { toast } from 'sonner';
 import { Loader2, Pencil, Trash2 } from 'lucide-react';
 import { D, fmtMoney, sum } from '@/lib/money';
-import { itemAmounts } from '@/lib/pricing';
+import { itemAmounts, type ItemAmounts } from '@/lib/pricing';
 import { errorMessage, cn } from '@/lib/utils';
 import { MAX_LEN } from '@/lib/validation';
 import { Button } from '@/components/ui/button';
 import { GridTd, GridTh } from '@/components/ui/grid';
-import { ROLES, roleLabel, saveEstimateItem, type EstimateItem } from '../api';
-
-const MAX_DEVELOPERS = 500;
+import { MAX_CONTRACT_YEARS, saveEstimateItem, type EstimateItem, type LineCategory } from '../api';
 
 /** Fields that can be edited in the grid. Amounts are computed by the database and stay read-only. */
-type EditableField = 'title' | 'role' | 'total_hours' | 'developers' | 'hourly_rate' | 'overhead_pct' | 'tax_rate_pct';
+type EditableField = 'title' | 'contract_years' | 'total_hours' | 'hourly_rate' | 'fixed_amount' | 'overhead_pct' | 'tax_rate_pct';
 
 const LABEL: Record<EditableField, string> = {
-  title: 'title', role: 'role', total_hours: 'total hours', developers: 'developers',
-  hourly_rate: 'hourly rate', overhead_pct: 'overhead %', tax_rate_pct: 'tax %',
+  title: 'title', contract_years: 'contract years', total_hours: 'total hours', hourly_rate: 'hourly rate',
+  fixed_amount: 'fixed amount', overhead_pct: 'overhead %', tax_rate_pct: 'tax %',
 };
 
 /** Hours and percentages without trailing zeros, e.g. "40.00" → "40". */
 const num = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '—' : D(v).toString());
 
 /**
- * Same rules as the item dialog: nothing required, blanks fall back (hours 0, developers 1, rate 0,
- * percentages 0, title empty). Returns the value to save, or an error message.
+ * Same rules as the item dialog: nothing required, blanks fall back (hours, rate, amount and percentages 0, title
+ * empty, contract years none). Returns the value to save, or an error message.
  */
 function parse(field: EditableField, raw: string): { value: unknown } | { error: string } {
   const v = raw.trim();
@@ -32,15 +30,16 @@ function parse(field: EditableField, raw: string): { value: unknown } | { error:
   switch (field) {
     case 'title':
       return v.length > MAX_LEN.title ? { error: `Up to ${MAX_LEN.title} characters` } : { value: v || null };
-    case 'role':
-      return (ROLES as readonly string[]).includes(v) ? { value: v } : { error: 'Choose a role' };
+    case 'contract_years':
+      if (v === '') return { value: null };
+      return /^\d{1,2}$/.test(v) && Number(v) >= 1 && Number(v) <= MAX_CONTRACT_YEARS
+        ? { value: Number(v) } : { error: `Contract: a whole number of years from 1 to ${MAX_CONTRACT_YEARS}` };
     case 'total_hours':
       return v === '' ? { value: '0' } : decimal(12, 2) ? { value: v } : { error: 'Hours: a number of 0 or more, up to 2 decimals' };
-    case 'developers':
-      if (v === '') return { value: 1 };
-      return /^\d{1,6}$/.test(v) && Number(v) >= 1 && Number(v) <= MAX_DEVELOPERS ? { value: Number(v) } : { error: `Developers: a whole number from 1 to ${MAX_DEVELOPERS}` };
     case 'hourly_rate':
       return v === '' ? { value: '0' } : decimal(16, 2) ? { value: v } : { error: 'Rate: a number of 0 or more, up to 2 decimals' };
+    case 'fixed_amount':
+      return v === '' ? { value: '0' } : decimal(16, 2) ? { value: v } : { error: 'Amount: a number of 0 or more, up to 2 decimals' };
     case 'overhead_pct':
     case 'tax_rate_pct':
       return v === '' ? { value: '0' } : decimal(3, 4) ? { value: v } : { error: 'Percentage: a number of 0 or more, up to 4 decimals' };
@@ -50,16 +49,65 @@ function parse(field: EditableField, raw: string): { value: unknown } | { error:
 const rawValue = (i: EstimateItem, field: EditableField) => {
   const v = i[field];
   if (v === null || v === undefined) return '';
-  return field === 'title' || field === 'role' || field === 'developers' ? String(v) : D(v).toString();
+  return field === 'title' || field === 'contract_years' ? String(v) : D(v).toString();
 };
 
+/** Columns per line category. Editable columns name a field; the rest are calculated. */
+type Column =
+  | { kind: 'field'; field: EditableField; header: string; align: 'left' | 'right'; render: (i: EstimateItem, currency: string) => React.ReactNode }
+  | { kind: 'calc'; header: string; render: (i: EstimateItem, a: ItemAmounts, currency: string) => React.ReactNode; total?: 'hours' | 'direct' | 'overhead' | 'cost' | 'tax' | 'total' };
+
+const money = (v: string | ItemAmounts['cost'], currency: string, strong = false) => (
+  <span className={cn('tabular whitespace-nowrap', strong && 'font-semibold')}>{fmtMoney(String(v), currency)}</span>
+);
+
+const TITLE: Column = {
+  kind: 'field', field: 'title', header: 'Title', align: 'left',
+  render: (i) => <span className={i.title ? 'font-medium' : 'text-muted'}>{i.title ?? 'Untitled item'}</span>,
+};
+const YEARS: Column = {
+  kind: 'field', field: 'contract_years', header: 'Contract (years)', align: 'right',
+  render: (i) => <span className="tabular">{i.contract_years ?? '—'}</span>,
+};
+const HOURS: Column = { kind: 'field', field: 'total_hours', header: 'Total hours', align: 'right', render: (i) => <span className="tabular">{num(i.total_hours)}</span> };
+const RATE: Column = { kind: 'field', field: 'hourly_rate', header: 'Rate/h', align: 'right', render: (i, c) => money(i.hourly_rate, c) };
+const FIXED: Column = { kind: 'field', field: 'fixed_amount', header: 'Fixed amount', align: 'right', render: (i, c) => money(i.fixed_amount, c) };
+const OVERHEAD_PCT: Column = { kind: 'field', field: 'overhead_pct', header: 'Overhead %', align: 'right', render: (i) => <span className="tabular">{num(i.overhead_pct)}</span> };
+const TAX_PCT: Column = { kind: 'field', field: 'tax_rate_pct', header: 'Tax %', align: 'right', render: (i) => <span className="tabular">{num(i.tax_rate_pct)}</span> };
+const DIRECT: Column = { kind: 'calc', header: 'Direct', total: 'direct', render: (i, _a, c) => money(i.direct_amount, c) };
+// Contingency is no longer captured; older lines that carry one show it inside overhead.
+const OVERHEAD: Column = { kind: 'calc', header: 'Overhead', total: 'overhead', render: (_i, a, c) => money(a.overhead.plus(a.contingency), c) };
+const COST: Column = { kind: 'calc', header: 'Cost', total: 'cost', render: (_i, a, c) => money(a.cost, c) };
+const TAX: Column = { kind: 'calc', header: 'Tax', total: 'tax', render: (_i, a, c) => money(a.tax, c) };
+const TOTAL: Column = { kind: 'calc', header: 'Total', total: 'total', render: (_i, a, c) => money(a.total, c, true) };
+
+const COLUMNS: Record<LineCategory, Column[]> = {
+  DEVELOPMENT: [TITLE, HOURS, RATE, DIRECT, OVERHEAD_PCT, OVERHEAD, COST, TAX_PCT, TAX, TOTAL],
+  AMC: [TITLE, YEARS, HOURS, RATE, DIRECT, OVERHEAD_PCT, OVERHEAD, COST, TAX_PCT, TAX, TOTAL],
+  OTHER: [TITLE, HOURS, RATE, FIXED, DIRECT, OVERHEAD_PCT, OVERHEAD, COST, TAX_PCT, TAX, TOTAL],
+};
+
+/** Totals for a set of lines, from the same per-line amounts the rows show. */
+export function lineTotals(items: EstimateItem[]) {
+  const amounts = items.map((i) => itemAmounts(i));
+  return {
+    hours: sum(items.map((i) => i.total_hours)),
+    direct: sum(amounts.map((a) => a.direct)),
+    overhead: sum(amounts.map((a) => a.overhead.plus(a.contingency))),
+    cost: sum(amounts.map((a) => a.cost)),
+    tax: sum(amounts.map((a) => a.tax)),
+    total: sum(amounts.map((a) => a.total)),
+  };
+}
+
 /**
- * Effort lines as a grid. Click a value to edit it in place: Enter or leaving the cell saves, Escape cancels.
+ * Lines of one category as a grid. Click a value to edit it in place: Enter or leaving the cell saves, Escape cancels.
  * One field is saved at a time, then the version totals are recalculated by the database.
  */
-export function ItemsGrid({ tenderId, versionId, items, editable, currency, onSaved, onEdit, onDelete, deleting }: {
+export function ItemsGrid({ tenderId, versionId, category, items, editable, currency, onSaved, onEdit, onDelete, deleting }: {
   tenderId: string;
   versionId: string;
+  category: LineCategory;
   items: EstimateItem[];
   editable: boolean;
   currency: string;
@@ -70,6 +118,7 @@ export function ItemsGrid({ tenderId, versionId, items, editable, currency, onSa
 }) {
   const [active, setActive] = React.useState<{ id: string; field: EditableField } | null>(null);
   const [saving, setSaving] = React.useState<{ id: string; field: EditableField } | null>(null);
+  const columns = COLUMNS[category];
 
   async function commit(item: EstimateItem, field: EditableField, raw: string) {
     setActive(null);
@@ -91,19 +140,14 @@ export function ItemsGrid({ tenderId, versionId, items, editable, currency, onSa
   }
 
   const amounts = items.map((i) => itemAmounts(i));
-  const totals = {
-    hours: sum(items.map((i) => i.total_hours)),
-    direct: sum(items.map((i) => i.direct_amount)),
-    overhead: sum(items.map((i) => D(i.overhead_amount).plus(D(i.contingency_amount)))),
-    cost: sum(amounts.map((a) => a.cost)),
-  };
+  const totals = lineTotals(items);
 
-  const cell = (item: EstimateItem, field: EditableField, display: React.ReactNode, align: 'left' | 'right' = 'right') => {
+  const cell = (item: EstimateItem, field: EditableField, display: React.ReactNode, align: 'left' | 'right') => {
     const isActive = active?.id === item.id && active.field === field;
     const isSaving = saving?.id === item.id && saving.field === field;
-    if (!editable) return <GridTd align={align}>{display}</GridTd>;
+    if (!editable) return <GridTd key={field} align={align}>{display}</GridTd>;
     return (
-      <GridTd align={align} editable active={isActive}>
+      <GridTd key={field} align={align} editable active={isActive}>
         {isActive ? (
           <CellEditor item={item} field={field} align={align} onCommit={(v) => commit(item, field, v)} onCancel={() => setActive(null)} />
         ) : (
@@ -124,71 +168,48 @@ export function ItemsGrid({ tenderId, versionId, items, editable, currency, onSa
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[1100px] border-collapse text-sm">
+      <table className="w-full min-w-[1000px] border-collapse text-sm">
         <thead>
           <tr>
-            <GridTh align="left" className="w-[18%]">Title</GridTh>
-            <GridTh align="left">Role</GridTh>
-            <GridTh>Total hours</GridTh>
-            <GridTh>Devs</GridTh>
-            <GridTh>Hours/dev</GridTh>
-            <GridTh>Rate/h</GridTh>
-            <GridTh>Direct</GridTh>
-            <GridTh>Overhead %</GridTh>
-            <GridTh>Overhead</GridTh>
-            <GridTh>Cost</GridTh>
-            <GridTh>Tax %</GridTh>
-            <GridTh>Duration (days)</GridTh>
+            {columns.map((c) => (
+              <GridTh key={c.header} align={c.kind === 'field' ? c.align : 'right'} className={c.kind === 'field' && c.field === 'title' ? 'w-[20%]' : undefined}>{c.header}</GridTh>
+            ))}
             {editable && <GridTh className="w-20"><span className="sr-only">Actions</span></GridTh>}
           </tr>
         </thead>
         <tbody>
-          {items.map((i, idx) => {
-            const a = amounts[idx];
-            return (
-              <tr key={i.id} className="group">
-                {cell(i, 'title', <span className={i.title ? 'font-medium' : 'text-muted'}>{i.title ?? 'Untitled item'}</span>, 'left')}
-                {cell(i, 'role', <span className="whitespace-nowrap">{roleLabel(i.role)}</span>, 'left')}
-                {cell(i, 'total_hours', <span className="tabular">{num(i.total_hours)}</span>)}
-                {cell(i, 'developers', <span className="tabular">{i.developers}</span>)}
-                <GridTd computed><span className="tabular">{num(i.hours_per_dev)}</span></GridTd>
-                {cell(i, 'hourly_rate', <span className="tabular whitespace-nowrap">{fmtMoney(i.hourly_rate, currency)}</span>)}
-                <GridTd computed><span className="tabular whitespace-nowrap">{fmtMoney(i.direct_amount, currency)}</span></GridTd>
-                {cell(i, 'overhead_pct', <span className="tabular">{num(i.overhead_pct)}</span>)}
-                <GridTd computed><span className="tabular whitespace-nowrap">{fmtMoney(D(i.overhead_amount).plus(D(i.contingency_amount)).toString(), currency)}</span></GridTd>
-                <GridTd computed><span className="tabular font-semibold whitespace-nowrap">{fmtMoney(a.cost.toString(), currency)}</span></GridTd>
-                {cell(i, 'tax_rate_pct', <span className="tabular">{num(i.tax_rate_pct)}</span>)}
-                <GridTd computed><span className="tabular">{a.durationDays.toFixed(1)}</span></GridTd>
-                {editable && (
-                  <GridTd align="right">
-                    <div className="flex justify-end gap-0.5 px-1.5">
-                      <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit all fields of ${i.title ?? 'untitled item'}`} title="Edit all fields and notes" onClick={() => onEdit(i)}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8 text-danger-ink hover:bg-danger-soft" aria-label={`Delete ${i.title ?? 'untitled item'}`} title="Delete" disabled={deleting} onClick={() => onDelete(i.id)}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </GridTd>
-                )}
-              </tr>
-            );
-          })}
+          {items.map((i, idx) => (
+            <tr key={i.id} className="group">
+              {columns.map((c) => c.kind === 'field'
+                ? cell(i, c.field, c.render(i, currency), c.align)
+                : <GridTd key={c.header} computed>{c.render(i, amounts[idx], currency)}</GridTd>)}
+              {editable && (
+                <GridTd align="right">
+                  <div className="flex justify-end gap-0.5 px-1.5">
+                    <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit all fields of ${i.title ?? 'untitled item'}`} title="Edit all fields, category and notes" onClick={() => onEdit(i)}>
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    <Button size="icon" variant="ghost" className="h-8 w-8 text-danger-ink hover:bg-danger-soft" aria-label={`Delete ${i.title ?? 'untitled item'}`} title="Delete" disabled={deleting} onClick={() => onDelete(i.id)}>
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </GridTd>
+              )}
+            </tr>
+          ))}
         </tbody>
         <tfoot>
           <tr className="bg-bg/70 font-semibold">
-            <GridTd align="left" colSpan={2}>Total ({items.length} item{items.length === 1 ? '' : 's'})</GridTd>
-            <GridTd><span className="tabular">{totals.hours.toString()}</span></GridTd>
-            <GridTd colSpan={3} />
-            <GridTd><span className="tabular whitespace-nowrap">{fmtMoney(totals.direct.toString(), currency)}</span></GridTd>
-            <GridTd />
-            <GridTd><span className="tabular whitespace-nowrap">{fmtMoney(totals.overhead.toString(), currency)}</span></GridTd>
-            <GridTd><span className="tabular whitespace-nowrap">{fmtMoney(totals.cost.toString(), currency)}</span></GridTd>
-            <GridTd colSpan={editable ? 3 : 2} />
+            {columns.map((c, idx) => {
+              if (idx === 0) return <GridTd key={c.header} align="left">Total ({items.length} item{items.length === 1 ? '' : 's'})</GridTd>;
+              if (c.kind === 'field' && c.field === 'total_hours') return <GridTd key={c.header}><span className="tabular">{totals.hours.toString()}</span></GridTd>;
+              if (c.kind === 'calc' && c.total && c.total !== 'hours') return <GridTd key={c.header}>{money(totals[c.total], currency)}</GridTd>;
+              return <GridTd key={c.header} />;
+            })}
+            {editable && <GridTd />}
           </tr>
         </tfoot>
       </table>
-      {editable && <p className="border-t border-border px-4 py-2 text-xs text-muted">Click a value to change it. Enter saves, Esc cancels. Grey columns are calculated.</p>}
     </div>
   );
 }
@@ -209,21 +230,6 @@ function CellEditor({ item, field, align, onCommit, onCancel }: {
   };
   const cls = cn('h-10 w-full bg-surface px-3 text-sm focus:outline-none', align === 'right' && 'text-right tabular');
 
-  if (field === 'role') {
-    return (
-      <select
-        autoFocus
-        aria-label="Role"
-        className={cls}
-        value={value}
-        onChange={(e) => finish(() => onCommit(e.target.value))}
-        onBlur={() => finish(onCancel)}
-        onKeyDown={(e) => e.key === 'Escape' && finish(onCancel)}
-      >
-        {ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
-      </select>
-    );
-  }
   return (
     <input
       autoFocus
@@ -231,7 +237,7 @@ function CellEditor({ item, field, align, onCommit, onCancel }: {
       className={cls}
       value={value}
       maxLength={field === 'title' ? MAX_LEN.title : 20}
-      inputMode={field === 'title' ? 'text' : field === 'developers' ? 'numeric' : 'decimal'}
+      inputMode={field === 'title' ? 'text' : field === 'contract_years' ? 'numeric' : 'decimal'}
       onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => finish(() => onCommit(value))}

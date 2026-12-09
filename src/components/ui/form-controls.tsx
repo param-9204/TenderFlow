@@ -1,6 +1,7 @@
 import * as React from 'react';
 import * as CheckboxPrimitive from '@radix-ui/react-checkbox';
 import * as SelectPrimitive from '@radix-ui/react-select';
+import * as DropdownPrimitive from '@radix-ui/react-dropdown-menu';
 import { Controller, type Control, type FieldValues, type Path } from 'react-hook-form';
 import { Check, ChevronDown, Eye, EyeOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -144,6 +145,80 @@ export function FormSelect<T extends FieldValues>({
   );
 }
 Select.displayName = 'Select';
+
+export interface MultiSelectProps {
+  value: readonly string[];
+  onValueChange: (value: string[]) => void;
+  options: readonly SelectOption[];
+  placeholder?: string;
+  disabled?: boolean;
+  id?: string;
+  className?: string;
+  onBlur?: () => void;
+  'aria-label'?: string;
+  'aria-invalid'?: boolean;
+}
+
+/**
+ * Dropdown with a checkbox per option (Radix Dropdown Menu): stays open while ticking, keyboard and screen-reader
+ * support built in. The value keeps the order of the options list.
+ */
+export const MultiSelect = React.forwardRef<HTMLButtonElement, MultiSelectProps>(
+  ({ value, onValueChange, options, placeholder = 'Select…', disabled, id, className, onBlur, ...aria }, ref) => {
+    const selected = new Set(value);
+    const chosen = options.filter((o) => selected.has(o.value));
+    const toggle = (v: string, on: boolean) => {
+      const next = new Set(selected);
+      if (on) next.add(v);
+      else next.delete(v);
+      onValueChange(options.map((o) => o.value).filter((x) => next.has(x)));
+    };
+
+    return (
+      <DropdownPrimitive.Root modal={false} onOpenChange={(open) => !open && onBlur?.()}>
+        <DropdownPrimitive.Trigger
+          ref={ref}
+          id={id}
+          disabled={disabled}
+          className={cn(field, 'flex min-h-9 items-center justify-between gap-2 py-1.5 text-left data-[state=open]:border-ink', className)}
+          {...aria}
+        >
+          <span className="flex min-w-0 flex-wrap gap-1">
+            {chosen.length === 0 ? <span className="text-faint">{placeholder}</span> : chosen.map((o) => (
+              <span key={o.value} className="rounded bg-sunken px-1.5 py-0.5 text-xs font-medium">{o.label}</span>
+            ))}
+          </span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+        </DropdownPrimitive.Trigger>
+        <DropdownPrimitive.Portal>
+          <DropdownPrimitive.Content
+            align="start"
+            sideOffset={4}
+            collisionPadding={8}
+            className="z-[60] max-h-80 min-w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-md border border-border bg-surface p-1 text-sm shadow-lg"
+          >
+            {options.map((o) => (
+              <DropdownPrimitive.CheckboxItem
+                key={o.value}
+                checked={selected.has(o.value)}
+                disabled={o.disabled}
+                onCheckedChange={(c) => toggle(o.value, c === true)}
+                onSelect={(e) => e.preventDefault()}
+                className="relative flex cursor-pointer items-center rounded py-1.5 pr-2.5 pl-8 text-ink outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:text-faint data-[highlighted]:bg-accent-soft data-[state=checked]:font-medium"
+              >
+                <span className="absolute left-2 flex h-4 w-4 items-center justify-center rounded border border-faint data-[state=checked]:border-ink data-[state=checked]:bg-ink" data-state={selected.has(o.value) ? 'checked' : 'unchecked'}>
+                  <DropdownPrimitive.ItemIndicator><Check className="h-3 w-3 text-white" aria-hidden /></DropdownPrimitive.ItemIndicator>
+                </span>
+                {o.label}
+              </DropdownPrimitive.CheckboxItem>
+            ))}
+          </DropdownPrimitive.Content>
+        </DropdownPrimitive.Portal>
+      </DropdownPrimitive.Root>
+    );
+  },
+);
+MultiSelect.displayName = 'MultiSelect';
 
 function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
   return <label className={cn('text-[13px] font-medium', className)} {...props} />;

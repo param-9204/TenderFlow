@@ -18,7 +18,7 @@ import { downloadText, toCsv } from '@/lib/csv';
 import { isFinal } from '@/lib/workflow';
 import { cn } from '@/lib/utils';
 import { useAction } from '@/lib/useAction';
-import { CATEGORIES, OVERALL_STATUSES, categoryLabel, PRIORITIES, type TenderListRow } from '@/types/tender';
+import { CATEGORIES, OVERALL_STATUSES, categoriesLabel, categoryLabel, PRIORITIES, type TenderListRow } from '@/types/tender';
 import { useProfiles } from '@/features/users/api';
 import { TenderDocsCell, useTenderDocumentCounts } from '@/features/documents/TenderDocsCell';
 import { fetchTendersForExport, useTenderList, type TenderFilters } from './api';
@@ -107,7 +107,7 @@ export function TenderListPage() {
         <div className="max-w-56 min-w-40">
           <div>{r.buyer_name}</div>
           <div className="mt-0.5 text-xs text-muted">
-            {[categoryLabel(r.category), [r.city, r.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
+            {[categoriesLabel(r.categories, r.category), [r.city, r.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
           </div>
         </div>
       ),
@@ -144,9 +144,12 @@ export function TenderListPage() {
 
   const exportCsv = useAction(async () => {
       const rows = await fetchTendersForExport(filters);
-      const csv = toCsv(rows.map((r) => ({ ...r, overall_status: statusLabel(r.overall_status) })) as unknown as Record<string, unknown>[], [
+      const csv = toCsv(rows.map((r) => ({
+        ...r, overall_status: statusLabel(r.overall_status), categories: categoriesLabel(r.categories, r.category),
+        third_party_collaboration: r.third_party_collaboration ? 'Yes' : 'No',
+      })) as unknown as Record<string, unknown>[], [
         { key: 'internal_number', label: 'ID' }, { key: 'title', label: 'Title' }, { key: 'buyer_name', label: 'Buyer' },
-        { key: 'buyer_reference', label: 'Reference' }, { key: 'category', label: 'Category' }, { key: 'city', label: 'City' },
+        { key: 'buyer_reference', label: 'Reference' }, { key: 'categories', label: 'Categories' }, { key: 'third_party_collaboration', label: 'Third-party collaboration' }, { key: 'city', label: 'City' },
         { key: 'state', label: 'State' }, { key: 'estimated_value', label: 'Estimated value' }, { key: 'currency', label: 'Currency' },
         { key: 'submission_deadline_at', label: 'Submission deadline (UTC)' }, { key: 'overall_status', label: 'Status' },
         { key: 'manager_name', label: 'Owner' }, { key: 'priority', label: 'Priority' }, { key: 'stopped_reason', label: 'Stopped reason' },

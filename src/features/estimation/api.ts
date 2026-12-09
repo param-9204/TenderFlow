@@ -39,11 +39,19 @@ export interface EstimateItem {
   title: string | null;
   /** Scope of the work item. */
   description: string | null;
+  /** Which table the line sits in; decides its fields. */
+  line_category: LineCategory;
+  /** AMC only: length of the contract. Recorded, not multiplied into the cost. */
+  contract_years: number | null;
+  /** Other only: lump sum added to hours × rate. */
+  fixed_amount: string;
+  /** No longer edited; older lines keep theirs. */
   role: Role;
   /** Total effort for the line (person-hours). */
   total_hours: string;
   /** Generated: total_hours ÷ developers. Display only. */
   hours_per_dev: string;
+  /** No longer edited; older lines keep theirs (default 1). */
   developers: number;
   hourly_rate: string;
   overhead_pct: string;
@@ -82,6 +90,18 @@ export interface QuotationTerms {
   notes: string | null;
   reviewed: boolean;
 }
+
+/** Line categories, in table order. */
+export const LINE_CATEGORIES = ['DEVELOPMENT', 'AMC', 'OTHER'] as const;
+export type LineCategory = (typeof LINE_CATEGORIES)[number];
+
+export const LINE_CATEGORY_LABELS: Record<LineCategory, string> = {
+  DEVELOPMENT: 'Development hours',
+  AMC: 'AMC',
+  OTHER: 'Other',
+};
+
+export const MAX_CONTRACT_YEARS = 99;
 
 export const ROLES = ['FRONTEND', 'BACKEND', 'FULL_STACK', 'MOBILE', 'UI_UX', 'QA', 'DEVOPS', 'BUSINESS_ANALYST', 'PROJECT_MANAGER', 'OTHER'] as const;
 export type Role = (typeof ROLES)[number];

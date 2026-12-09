@@ -50,7 +50,8 @@ function applyFilters(q: Filterable, f: TenderFilters): Filterable {
   const search = f.q ? tenderSearchFilter(f.q) : null;
   if (search) q = q.or(search);
   if (f.status) q = q.eq('overall_status', f.status);
-  if (f.category) q = q.eq('category', f.category);
+  // Any of the tender's categories matches.
+  if (f.category) q = q.contains('categories', [f.category]);
   if (f.priority) q = q.eq('priority', f.priority);
   if (f.manager) q = q.eq('manager_id', f.manager);
   if (f.from) q = q.gte('submission_deadline_at', f.from);

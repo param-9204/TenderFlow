@@ -12,7 +12,7 @@ import { errorMessage } from '@/lib/utils';
 import { MAX_LEN, isTimeZone, zMoney, zOptionalEmail, zText } from '@/lib/validation';
 import { useAuth } from '@/app/auth';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Field, FormSelect, Input, Textarea } from '@/components/ui/form-controls';
+import { Checkbox, Field, FormSelect, Input, MultiSelect, Textarea } from '@/components/ui/form-controls';
 import { Card, CardBody, CardHeader } from '@/components/ui/layout';
 import { FormDatePicker, FormDateTimePicker } from '@/components/ui/date-picker';
 import { ErrorState, LoadingState, PageHeader } from '@/components/common';
@@ -35,7 +35,8 @@ const schema = z.object({
   buyer_name: zText(MAX_LEN.title),
   buyer_department: short,
   buyer_reference: short,
-  category: z.enum(CATEGORIES),
+  categories: z.array(z.enum(CATEGORIES)).max(CATEGORIES.length),
+  third_party_collaboration: z.enum(['YES', 'NO']),
   source_type: z.enum(SOURCES),
   portal_name: short,
   portal_url: zText(MAX_LEN.url).optional().refine((v) => !v || /^https?:\/\/\S+$/i.test(v), 'Must start with http:// or https://'),
@@ -69,7 +70,8 @@ function toForm(t: Tender): FormValues {
   const s = (v: unknown) => (v === null || v === undefined ? '' : String(v));
   return {
     title: t.title, buyer_name: s(t.buyer_name), buyer_department: s(t.buyer_department), buyer_reference: s(t.buyer_reference),
-    category: t.category, source_type: t.source_type, portal_name: s(t.portal_name), portal_url: s(t.portal_url),
+    categories: t.categories?.length ? t.categories : [t.category],
+    third_party_collaboration: t.third_party_collaboration ? 'YES' : 'NO', source_type: t.source_type, portal_name: s(t.portal_name), portal_url: s(t.portal_url),
     state: s(t.state), city: s(t.city), location: s(t.location), publication_date: s(t.publication_date),
     submission_deadline_at: isoToLocalInput(t.submission_deadline_at, t.timezone),
     bid_opening_at: isoToLocalInput(t.bid_opening_at, t.timezone),
@@ -93,6 +95,9 @@ function toPayload(v: FormValues, includeDeadlines: boolean, tz: string) {
   if (!out.timezone) delete out.timezone;
   if (!out.currency) delete out.currency;
   out.bid_validity_days = v.bid_validity_days ? Number(v.bid_validity_days) : null;
+  // Nothing ticked: the database records Other.
+  out.categories = v.categories.length ? v.categories : ['OTHER'];
+  out.third_party_collaboration = v.third_party_collaboration === 'YES';
   return out;
 }
 
@@ -118,7 +123,7 @@ function TenderForm({ tender }: { tender?: Tender }) {
     resolver: zodResolver(schema),
     defaultValues: tender
       ? toForm(tender)
-      : { category: 'WEB_APP', source_type: 'GOV_PORTAL', priority: 'MEDIUM', timezone: organization?.timezone ?? 'Asia/Kolkata', currency: organization?.default_currency ?? 'INR' },
+      : { categories: [], third_party_collaboration: 'NO', source_type: 'GOV_PORTAL', priority: 'MEDIUM', timezone: organization?.timezone ?? 'Asia/Kolkata', currency: organization?.default_currency ?? 'INR' },
   });
   const { register, formState: { errors, isDirty, isSubmitting } } = form;
   const watchedTz = useWatch({ control: form.control, name: 'timezone' });
@@ -226,8 +231,23 @@ function TenderForm({ tender }: { tender?: Tender }) {
               Possible duplicate: {duplicates.map((d) => `${d.internal_number} — ${d.title}`).join('; ')}
             </div>
           )}
-          <Field label="Category" htmlFor="category">
-            <FormSelect id="category" control={form.control} name="category" options={CATEGORIES.map((c) => ({ value: c, label: categoryLabel(c) }))} />
+          <Field label="Category" htmlFor="categories" hint="Select all that apply" error={errors.categories?.message}>
+            <Controller
+              control={form.control}
+              name="categories"
+              render={({ field }) => (
+                <MultiSelect
+                  ref={field.ref}
+                  id="categories"
+                  value={field.value ?? []}
+                  onValueChange={field.onChange}
+                  onBlur={field.onBlur}
+                  placeholder="Select categories"
+                  aria-invalid={!!errors.categories}
+                  options={CATEGORIES.map((c) => ({ value: c, label: categoryLabel(c) }))}
+                />
+              )}
+            />
           </Field>
           <Field label="Source" htmlFor="source_type">
             <FormSelect id="source_type" control={form.control} name="source_type" options={SOURCES.map((c) => ({ value: c, label: humanize(c) }))} />
@@ -243,6 +263,14 @@ function TenderForm({ tender }: { tender?: Tender }) {
               control={form.control}
               name="manager_id"
               options={[{ value: '', label: 'Unassigned' }, ...(profiles.data ?? []).map((p) => ({ value: p.id, label: p.full_name || p.email }))]}
+            />
+          </Field>
+          <Field label="Third-party collaboration" htmlFor="third_party_collaboration" hint="Shown on the dashboard when yes">
+            <FormSelect
+              id="third_party_collaboration"
+              control={form.control}
+              name="third_party_collaboration"
+              options={[{ value: 'NO', label: 'No' }, { value: 'YES', label: 'Yes' }]}
             />
           </Field>
           {txt('state', 'State')}
