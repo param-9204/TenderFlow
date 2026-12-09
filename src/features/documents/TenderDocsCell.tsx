@@ -12,24 +12,6 @@ import type { OverallStatus, TenderDocument } from '@/types/tender';
 import { DocumentPreviewDialog, fileSize, uploadedVersions } from './DocumentPreview';
 import { TENDER_DOC_CATEGORY } from './TenderDocuments';
 
-/** Number of tender documents (received with the tender) per tender, for the rows on screen. One query per page. */
-export function useTenderDocumentCounts(tenderIds: string[]) {
-  const key = [...tenderIds].sort();
-  return useQuery({
-    queryKey: ['tenders', 'document-counts', key],
-    enabled: key.length > 0,
-    queryFn: async () => {
-      const rows = (await unwrap(
-        supabase.from('documents').select('tender_id').in('tender_id', key).eq('category', TENDER_DOC_CATEGORY)
-          .is('archived_at', null).not('current_version_id', 'is', null),
-      )) as { tender_id: string }[];
-      const counts: Record<string, number> = {};
-      for (const r of rows) counts[r.tender_id] = (counts[r.tender_id] ?? 0) + 1;
-      return counts;
-    },
-  });
-}
-
 /**
  * Tender list cell: document count; click to see the tender's documents (and, once submitted, the submitted ones)
  * and preview them without opening the tender.

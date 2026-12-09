@@ -28,7 +28,10 @@ export function DataTable<T>({ columns, data, total, page = 0, pageSize = 25, on
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data,
-    columns,
+    // Sorting is done by the caller's query, but TanStack only lets a column sort when it has an accessor. Columns
+    // that render a custom cell get a placeholder one. A string keeps the default first click ascending; a column
+    // sets sortDescFirst to start descending.
+    columns: columns.map((c) => ('accessorFn' in c || 'accessorKey' in c ? c : { ...c, accessorFn: () => '' }) as ColumnDef<T, unknown>),
     getCoreRowModel: getCoreRowModel(),
     manualSorting: true,
     manualPagination: true,

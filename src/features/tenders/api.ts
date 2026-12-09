@@ -38,9 +38,29 @@ export interface TenderFilters {
   dir?: 'asc' | 'desc';
 }
 
-const SORTABLE = ['internal_number', 'title', 'buyer_name', 'submission_deadline_at', 'estimated_value', 'overall_status', 'priority', 'updated_at'];
-/** Columns that sort by meaning, not text: priority by importance, progress by stage order (ranks from tender_list_v). */
-const SORT_COLUMN: Record<string, string> = { priority: 'priority_rank', overall_status: 'status_rank' };
+/** List columns that can be sorted (column ids on the Tenders page). */
+export const SORTABLE = [
+  'title', 'buyer_name', 'estimated_value', 'submission_deadline_at', 'document_count', 'third_party_collaboration',
+  'overall_status', 'priority', 'updated_at', 'created_at',
+] as const;
+/**
+ * Column ids that sort by another field: the Tender column by when it was added (its number follows that order),
+ * priority by importance and progress by stage order (ranks from tender_list_v).
+ */
+const SORT_COLUMN: Record<string, string> = { title: 'created_at', priority: 'priority_rank', overall_status: 'status_rank' };
+
+/** Newest tenders first unless a column is chosen. */
+const DEFAULT_SORT = { column: 'created_at', ascending: false };
+
+/** Order for the list and the CSV export. Ties fall back to newest first, then id, so pages never overlap. */
+function applySort(q: Filterable, f: TenderFilters): Filterable {
+  const chosen = (SORTABLE as readonly string[]).includes(f.sort ?? '') ? f.sort! : null;
+  const column = chosen ? (SORT_COLUMN[chosen] ?? chosen) : DEFAULT_SORT.column;
+  const ascending = chosen ? (f.dir ?? 'asc') === 'asc' : DEFAULT_SORT.ascending;
+  q = q.order(column, { ascending, nullsFirst: false });
+  if (column !== 'created_at') q = q.order('created_at', { ascending: false });
+  return q.order('id', { ascending: true });
+}
 
 // Supabase filter builder; typed loosely because the builder's generics differ per select().
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -65,14 +85,9 @@ export function useTenderList(f: TenderFilters, page: number, pageSize = 25) {
     queryKey: tenderKeys.list(f, page, pageSize),
     placeholderData: (prev) => prev,
     queryFn: async () => {
-      const sort = SORTABLE.includes(f.sort ?? '') ? f.sort! : 'submission_deadline_at';
       let q = supabase.from('tender_list_v').select('*', { count: 'exact' });
-      q = applyFilters(q, f);
-      const { data, error, count } = await q
-        .order(SORT_COLUMN[sort] ?? sort, { ascending: (f.dir ?? 'asc') === 'asc', nullsFirst: false })
-        // Tie-breaker so rows with equal values keep a stable order across pages.
-        .order('internal_number', { ascending: true })
-        .range(page * pageSize, page * pageSize + pageSize - 1);
+      q = applySort(applyFilters(q, f), f);
+      const { data, error, count } = await q.range(page * pageSize, page * pageSize + pageSize - 1);
       if (error) throw error;
       return { rows: (data ?? []) as TenderListRow[], total: count ?? 0 };
     },
@@ -81,8 +96,8 @@ export function useTenderList(f: TenderFilters, page: number, pageSize = 25) {
 
 export async function fetchTendersForExport(f: TenderFilters): Promise<TenderListRow[]> {
   let q = supabase.from('tender_list_v').select('*');
-  q = applyFilters(q, f);
-  return (await unwrap(q.order('submission_deadline_at').limit(5000))) as TenderListRow[];
+  q = applySort(applyFilters(q, f), f);
+  return (await unwrap(q.limit(5000))) as TenderListRow[];
 }
 
 export function useTender(id: string | undefined) {

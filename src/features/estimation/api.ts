@@ -41,10 +41,14 @@ export interface EstimateItem {
   description: string | null;
   /** Which table the line sits in; decides its fields. */
   line_category: LineCategory;
-  /** AMC only: length of the contract. Recorded, not multiplied into the cost. */
+  /** AMC only: length of the contract (blank counts as 1). Total rate = yearly rate × years. */
   contract_years: number | null;
-  /** Other only: lump sum added to hours × rate. */
+  /** AMC only: rate per year. */
+  yearly_rate: string;
+  /** Other only: the direct amount that is priced. */
   fixed_amount: string;
+  /** Other only: amount per year, for information (not priced). */
+  yearwise_amount: string | null;
   /** No longer edited; older lines keep theirs. */
   role: Role;
   /** Total effort for the line (person-hours). */
@@ -96,7 +100,7 @@ export const LINE_CATEGORIES = ['DEVELOPMENT', 'AMC', 'OTHER'] as const;
 export type LineCategory = (typeof LINE_CATEGORIES)[number];
 
 export const LINE_CATEGORY_LABELS: Record<LineCategory, string> = {
-  DEVELOPMENT: 'Development hours',
+  DEVELOPMENT: 'Development Costs',
   AMC: 'AMC',
   OTHER: 'Other',
 };

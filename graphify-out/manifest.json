@@ -42,9 +42,9 @@
     "semantic_hash": ""
   },
   "src/components/DataTable.tsx": {
-    "mtime": 1796045089.2160783,
-    "seen": 1796045166.4956474,
-    "ast_hash": "cb64c5478f499d43462e51ba0fd039be",
+    "mtime": 1796820168.7662227,
+    "seen": 1796820207.3997486,
+    "ast_hash": "286113e491bf5e20586df721cc837e97",
     "semantic_hash": ""
   },
   "src/components/StatusBadge.tsx": {
@@ -132,9 +132,9 @@
     "semantic_hash": ""
   },
   "src/features/estimation/api.ts": {
-    "mtime": 1796817927.1089728,
-    "seen": 1796818263.165484,
-    "ast_hash": "db5b3bd6e9c47d9b7c6c0214f17e4359",
+    "mtime": 1796819891.294738,
+    "seen": 1796820020.9935834,
+    "ast_hash": "0efa5976196ff2b1e507b9fb62ab5f34",
     "semantic_hash": ""
   },
   "src/features/notifications/NotificationBell.tsx": {
@@ -174,9 +174,9 @@
     "semantic_hash": ""
   },
   "src/features/tenders/TenderListPage.tsx": {
-    "mtime": 1796818072.5309434,
-    "seen": 1796818263.1673467,
-    "ast_hash": "1ba49b140a668819d32497311d1cd813",
+    "mtime": 1796819842.1210127,
+    "seen": 1796820020.9955428,
+    "ast_hash": "cf958ed16c58f79eba9b539684165fae",
     "semantic_hash": ""
   },
   "src/features/tenders/TenderWorkspacePage.tsx": {
@@ -186,9 +186,9 @@
     "semantic_hash": ""
   },
   "src/features/tenders/api.ts": {
-    "mtime": 1796818072.5289953,
-    "seen": 1796818263.1675212,
-    "ast_hash": "f61257d1a00dc3d828853576acc7c7de",
+    "mtime": 1796819824.7812445,
+    "seen": 1796820020.9957104,
+    "ast_hash": "6e29464251152a2ee2276545980a0bbc",
     "semantic_hash": ""
   },
   "src/features/users/api.ts": {
@@ -222,15 +222,15 @@
     "semantic_hash": ""
   },
   "src/lib/pricing.test.ts": {
-    "mtime": 1796817911.18366,
-    "seen": 1796818263.1715143,
-    "ast_hash": "3d048830f1b10b02ad5ae1f16a272c3c",
+    "mtime": 1796819897.3649838,
+    "seen": 1796820020.9979522,
+    "ast_hash": "5f5b66c55e60f9015c412e86aa6dbd64",
     "semantic_hash": ""
   },
   "src/lib/pricing.ts": {
-    "mtime": 1796817903.8839815,
-    "seen": 1796818263.1715198,
-    "ast_hash": "16dfb7d9c74ab588a776dbd8da547f41",
+    "mtime": 1796819891.2957351,
+    "seen": 1796820020.9979556,
+    "ast_hash": "8327957db9fa2353c1e085ec08fd2583",
     "semantic_hash": ""
   },
   "src/lib/status.ts": {
@@ -282,9 +282,9 @@
     "semantic_hash": ""
   },
   "src/types/tender.ts": {
-    "mtime": 1796818040.4532268,
-    "seen": 1796818263.1778076,
-    "ast_hash": "23337f797ba9a902b46db240a259fd9f",
+    "mtime": 1796819842.1220105,
+    "seen": 1796820021.005842,
+    "ast_hash": "0526ecce0310997bd88caefffc0e449c",
     "semantic_hash": ""
   },
   "src/vite-env.d.ts": {
@@ -528,9 +528,9 @@
     "semantic_hash": ""
   },
   "src/features/estimation/components/ItemsCard.tsx": {
-    "mtime": 1796818267.164667,
-    "seen": 1796818561.389663,
-    "ast_hash": "db1acb8723080847f7b393884152ca8e",
+    "mtime": 1796820075.9090896,
+    "seen": 1796820109.8425822,
+    "ast_hash": "8e83bb76f3b927959292df1fa26d0956",
     "semantic_hash": ""
   },
   "src/features/estimation/components/SummaryCard.tsx": {
@@ -600,15 +600,15 @@
     "semantic_hash": ""
   },
   "src/features/estimation/components/ItemsGrid.tsx": {
-    "mtime": 1796817973.4542928,
-    "seen": 1796818263.165701,
-    "ast_hash": "fb04695a9f5091a539d76affcb2c5b5c",
+    "mtime": 1796820115.996132,
+    "seen": 1796820207.4063292,
+    "ast_hash": "6bc628cce357045f1d76b2dff45a044b",
     "semantic_hash": ""
   },
   "src/features/documents/TenderDocsCell.tsx": {
-    "mtime": 1796041952.5907476,
-    "seen": 1796041999.330481,
-    "ast_hash": "94ed058e8455f38dffccf776f3f00071",
+    "mtime": 1796819842.61335,
+    "seen": 1796820020.9929316,
+    "ast_hash": "53317b0dfc701adda35128a00badccc4",
     "semantic_hash": ""
   },
   "src/components/ui/grid.tsx": {

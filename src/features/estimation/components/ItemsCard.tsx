@@ -6,6 +6,7 @@ import { Plus } from 'lucide-react';
 import { D, fmtMoney } from '@/lib/money';
 import { itemAmounts } from '@/lib/pricing';
 import { useAction } from '@/lib/useAction';
+import { cn } from '@/lib/utils';
 import { MAX_LEN, isDecimal, zMoney, zOptionalHours, zPercent, zText } from '@/lib/validation';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls';
@@ -22,22 +23,26 @@ const DEFAULT_TAX_PCT = '18';
 
 const SECTION: Record<LineCategory, string> = {
   DEVELOPMENT: 'Cost = total hours × hourly rate, plus overhead. Tax is added per line.',
-  AMC: 'Annual maintenance. Cost = total hours for the whole contract × hourly rate, plus overhead. Tax is added per line.',
-  OTHER: 'Cost = total hours × hourly rate + fixed amount, plus overhead. Use the fixed amount for lump sums such as deployment.',
+  AMC: 'Annual maintenance. Total rate = yearly rate × contract years, plus overhead. Tax is added per line.',
+  OTHER: 'Total = direct amount. No overhead or tax. Year-wise amount is for reference and is not added.',
 };
 
 const pct = zPercent({ allowEmpty: true });
 
 /**
- * Nothing is required. Blank numbers save as 0 (contract years as none). Format checks stay so the amounts are valid.
- * Contract years apply to AMC lines and the fixed amount to Other lines; the database clears them for other categories.
+ * Nothing is required. Blank numbers save as 0, blank contract years as 1, a blank year-wise amount as none.
+ * Each category saves only its own fields; the database clears the others, so the cost always matches what is shown:
+ *   Development: total hours, hourly rate.  AMC: contract years, yearly rate.  Other: direct amount, year-wise amount
+ *   (no overhead or tax).
  */
 const itemSchema = z.object({
   title: zText(MAX_LEN.title),
   line_category: z.enum(LINE_CATEGORIES, 'Choose a category'),
   total_hours: zOptionalHours(),
   hourly_rate: zMoney({ allowEmpty: true }),
+  yearly_rate: zMoney({ allowEmpty: true }),
   fixed_amount: zMoney({ allowEmpty: true }),
+  yearwise_amount: zMoney({ allowEmpty: true }),
   contract_years: z.string().trim().refine(
     (v) => v === '' || (/^\d{1,2}$/.test(v) && Number(v) >= 1 && Number(v) <= MAX_CONTRACT_YEARS),
     `Enter a whole number of years from 1 to ${MAX_CONTRACT_YEARS}`,
@@ -54,8 +59,8 @@ function toForm(i: Partial<EstimateItem>): ItemValues {
   return {
     title: s(i.title),
     line_category: (LINE_CATEGORIES as readonly string[]).includes(i.line_category ?? '') ? i.line_category! : 'DEVELOPMENT',
-    total_hours: s(i.total_hours), hourly_rate: s(i.hourly_rate), fixed_amount: amount(i.fixed_amount),
-    contract_years: s(i.contract_years), overhead_pct: s(i.overhead_pct), tax_rate_pct: s(i.tax_rate_pct), notes: s(i.notes),
+    total_hours: s(i.total_hours), hourly_rate: s(i.hourly_rate), yearly_rate: amount(i.yearly_rate),
+    fixed_amount: amount(i.fixed_amount), yearwise_amount: s(i.yearwise_amount), contract_years: s(i.contract_years), overhead_pct: s(i.overhead_pct), tax_rate_pct: s(i.tax_rate_pct), notes: s(i.notes),
   };
 }
 
@@ -187,12 +192,14 @@ function ItemDialog({ tenderId, version, value, sortOrder, currency, onClose, on
       const payload: Record<string, unknown> = {
         title: f.title || null,
         line_category: f.line_category,
-        total_hours: zero(f.total_hours),
-        hourly_rate: zero(f.hourly_rate),
+        total_hours: f.line_category === 'DEVELOPMENT' ? zero(f.total_hours) : '0',
+        hourly_rate: f.line_category === 'DEVELOPMENT' ? zero(f.hourly_rate) : '0',
+        contract_years: f.line_category === 'AMC' ? Number(f.contract_years || '1') : null,
+        yearly_rate: f.line_category === 'AMC' ? zero(f.yearly_rate) : '0',
         fixed_amount: f.line_category === 'OTHER' ? zero(f.fixed_amount) : '0',
-        contract_years: f.line_category === 'AMC' && f.contract_years ? Number(f.contract_years) : null,
-        overhead_pct: zero(f.overhead_pct),
-        tax_rate_pct: zero(f.tax_rate_pct),
+        yearwise_amount: f.line_category === 'OTHER' && f.yearwise_amount ? f.yearwise_amount : null,
+        overhead_pct: f.line_category === 'OTHER' ? '0' : zero(f.overhead_pct),
+        tax_rate_pct: f.line_category === 'OTHER' ? '0' : zero(f.tax_rate_pct),
         notes: f.notes || null,
       };
       return saveEstimateItem(tenderId, version.id, value.id, payload, sortOrder);
@@ -206,7 +213,7 @@ function ItemDialog({ tenderId, version, value, sortOrder, currency, onClose, on
     },
   );
 
-  const decimalInput = (name: 'total_hours' | 'hourly_rate' | 'fixed_amount' | 'overhead_pct' | 'tax_rate_pct', label: string, hint?: string) => (
+  const decimalInput = (name: (typeof DECIMAL_FIELDS)[number], label: string, hint?: string) => (
     <Field label={label} htmlFor={`bi-${name}`} hint={hint} error={errors[name]?.message}>
       <Input id={`bi-${name}`} inputMode="decimal" placeholder="0" aria-invalid={!!errors[name]} {...form.register(name)} />
     </Field>
@@ -237,16 +244,25 @@ function ItemDialog({ tenderId, version, value, sortOrder, currency, onClose, on
         <Field label="Title" htmlFor="bi-title" className="sm:col-span-2" error={errors.title?.message}>
           <Input id="bi-title" placeholder="e.g. User login and roles" maxLength={MAX_LEN.title} aria-invalid={!!errors.title} {...form.register('title')} />
         </Field>
-        {category === 'AMC' && (
-          <Field label="Contract (years)" htmlFor="bi-years" hint="Length of the AMC contract" error={errors.contract_years?.message}>
-            <Input id="bi-years" inputMode="numeric" placeholder="e.g. 3" aria-invalid={!!errors.contract_years} {...form.register('contract_years')} />
+        {category === 'DEVELOPMENT' && <>
+          {decimalInput('total_hours', 'Total hours')}
+          {decimalInput('hourly_rate', `Hourly rate (${currency})`)}
+        </>}
+        {category === 'AMC' && <>
+          <Field label="Contract (years)" htmlFor="bi-years" hint="Blank counts as 1" error={errors.contract_years?.message}>
+            <Input id="bi-years" inputMode="numeric" placeholder="1" aria-invalid={!!errors.contract_years} {...form.register('contract_years')} />
           </Field>
-        )}
-        {decimalInput('total_hours', 'Total hours', category === 'AMC' ? 'For the whole contract' : undefined)}
-        {decimalInput('hourly_rate', `Hourly rate (${currency})`)}
-        {category === 'OTHER' && decimalInput('fixed_amount', `Fixed amount (${currency})`, 'Lump sum added to hours × rate')}
-        {decimalInput('overhead_pct', 'Overhead %')}
-        {decimalInput('tax_rate_pct', 'Tax rate %')}
+          {decimalInput('yearly_rate', `Yearly rate (${currency})`)}
+          <TotalRate control={form.control} currency={currency} />
+        </>}
+        {category === 'OTHER' && <>
+          {decimalInput('fixed_amount', `Direct amount (${currency})`, 'This is the amount priced')}
+          {decimalInput('yearwise_amount', `Year-wise amount (${currency})`, 'For reference; not added')}
+        </>}
+        {category !== 'OTHER' && <>
+          {decimalInput('overhead_pct', 'Overhead %')}
+          {decimalInput('tax_rate_pct', 'Tax rate %')}
+        </>}
         <Preview control={form.control} currency={currency} contingencyPct={value.contingency_pct ?? '0'} />
         <Field label="Notes" htmlFor="bi-notes" className="sm:col-span-3" error={errors.notes?.message}>
           <Textarea id="bi-notes" aria-invalid={!!errors.notes} {...form.register('notes')} />
@@ -256,24 +272,49 @@ function ItemDialog({ tenderId, version, value, sortOrder, currency, onClose, on
   );
 }
 
-const DECIMAL_FIELDS = ['total_hours', 'hourly_rate', 'fixed_amount', 'overhead_pct', 'tax_rate_pct'] as const;
+const DECIMAL_FIELDS = ['total_hours', 'hourly_rate', 'yearly_rate', 'fixed_amount', 'yearwise_amount', 'overhead_pct', 'tax_rate_pct'] as const;
+
+/** Amounts for the values being typed, using only the chosen category's fields; null while a number is invalid. */
+function previewAmounts(values: Partial<ItemValues>, contingencyPct: string) {
+  const valid = DECIMAL_FIELDS.every((k) => {
+    const v = (values[k] ?? '').trim();
+    return v === '' || isDecimal(v);
+  }) && /^\d{0,2}$/.test((values.contract_years ?? '').trim());
+  if (!valid) return null;
+  const n = (k: (typeof DECIMAL_FIELDS)[number]) => (values[k] ?? '').trim() || '0';
+  const c = values.line_category;
+  return itemAmounts({
+    total_hours: c === 'DEVELOPMENT' ? n('total_hours') : '0',
+    hourly_rate: c === 'DEVELOPMENT' ? n('hourly_rate') : '0',
+    yearly_rate: c === 'AMC' ? n('yearly_rate') : '0',
+    contract_years: c === 'AMC' ? (values.contract_years ?? '').trim() || '1' : null,
+    fixed_amount: c === 'OTHER' ? n('fixed_amount') : '0',
+    overhead_pct: c === 'OTHER' ? '0' : n('overhead_pct'),
+    contingency_pct: c === 'OTHER' ? '0' : contingencyPct,
+    tax_rate_pct: c === 'OTHER' ? '0' : n('tax_rate_pct'),
+  });
+}
+
+/** AMC: total rate = yearly rate × contract years, shown as a read-only field. */
+function TotalRate({ control, currency }: { control: Control<ItemValues>; currency: string }) {
+  const values = useWatch({ control });
+  const p = previewAmounts(values, '0');
+  return (
+    <Field label={`Total rate (${currency})`} htmlFor="bi-total-rate" hint="Yearly rate × contract years">
+      <Input id="bi-total-rate" readOnly disabled value={p ? fmtMoney(p.direct.toString(), currency) : '—'} />
+    </Field>
+  );
+}
 
 /** Live amounts while typing. Shown only when every number is valid, so Decimal never sees bad input. */
 function Preview({ control, currency, contingencyPct }: { control: Control<ItemValues>; currency: string; contingencyPct: string }) {
   const values = useWatch({ control });
-  const valid = DECIMAL_FIELDS.every((k) => {
-    const v = (values[k] ?? '').trim();
-    return v === '' || isDecimal(v);
-  });
-  if (!valid) {
+  const p = previewAmounts(values, contingencyPct);
+  if (!p) {
     return <p className="rounded-md border border-dashed border-border-strong px-4 py-3 text-sm text-muted sm:col-span-3">Enter valid numbers to see the amounts.</p>;
   }
-  const n = (k: (typeof DECIMAL_FIELDS)[number]) => (values[k] ?? '').trim() || '0';
-  const p = itemAmounts({
-    total_hours: n('total_hours'), hourly_rate: n('hourly_rate'),
-    fixed_amount: values.line_category === 'OTHER' ? n('fixed_amount') : '0',
-    overhead_pct: n('overhead_pct'), contingency_pct: contingencyPct, tax_rate_pct: n('tax_rate_pct'),
-  });
+  const dev = values.line_category === 'DEVELOPMENT';
+  const other = values.line_category === 'OTHER';
   const tile = (label: string, value: string, strong = false) => (
     <div className={strong ? 'rounded-md bg-accent px-3 py-2' : 'rounded-md bg-surface px-3 py-2'}>
       <dt className={strong ? 'text-xs font-medium text-ink' : 'text-xs text-muted'}>{label}</dt>
@@ -281,11 +322,11 @@ function Preview({ control, currency, contingencyPct }: { control: Control<ItemV
     </div>
   );
   return (
-    <dl className="grid grid-cols-2 gap-2 rounded-lg border border-accent/40 bg-accent-soft p-2 sm:col-span-3 sm:grid-cols-5" aria-live="polite">
-      {tile('Effort', `${p.effortHours.toString()} h`)}
-      {tile('Direct cost', fmtMoney(p.direct.toString(), currency))}
-      {tile('Cost (with overhead)', fmtMoney(p.cost.toString(), currency))}
-      {tile('Tax', fmtMoney(p.tax.toString(), currency))}
+    <dl className={cn('grid grid-cols-2 gap-2 rounded-lg border border-accent/40 bg-accent-soft p-2 sm:col-span-3', dev ? 'sm:grid-cols-5' : other ? 'sm:grid-cols-2' : 'sm:grid-cols-4')} aria-live="polite">
+      {dev && tile('Effort', `${p.effortHours.toString()} h`)}
+      {tile(values.line_category === 'AMC' ? 'Total rate' : other ? 'Direct amount' : 'Direct cost', fmtMoney(p.direct.toString(), currency))}
+      {!other && tile('Cost (with overhead)', fmtMoney(p.cost.toString(), currency))}
+      {!other && tile('Tax', fmtMoney(p.tax.toString(), currency))}
       {tile('Total amount', fmtMoney(p.total.toString(), currency), true)}
     </dl>
   );

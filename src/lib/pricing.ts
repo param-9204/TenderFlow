@@ -12,8 +12,12 @@ export interface BoqItemInput {
   overhead_pct: Num;
   contingency_pct: Num;
   tax_rate_pct: Num;
-  /** Lump sum added to hours × rate (Other lines only; 0 elsewhere). */
+  /** Other lines: the direct amount. 0 elsewhere. */
   fixed_amount?: Num;
+  /** AMC lines: rate per year, times contract years. 0 elsewhere. */
+  yearly_rate?: Num;
+  /** AMC lines: contract length; blank counts as 1. */
+  contract_years?: Num;
 }
 
 export interface ItemAmounts {
@@ -34,12 +38,16 @@ export interface ItemAmounts {
 export const HOURS_PER_DAY = 8;
 
 /**
- * Mirrors the generated columns on estimate_items (each step rounded to 2 dp). Direct = total hours × rate + fixed amount; developers
+ * Mirrors the generated columns on estimate_items (each step rounded to 2 dp). Direct = total hours × rate (Development)
+ * + fixed amount (Other) + yearly rate × contract years (AMC); a category's other fields are 0. Developers
  * split the work, so they change the duration (total ÷ developers ÷ 8 h), not the cost.
  */
 export function itemAmounts(i: BoqItemInput): ItemAmounts {
   const effortHours = round2(D(i.total_hours));
-  const direct = round2(D(i.total_hours).times(D(i.hourly_rate)).plus(D(i.fixed_amount ?? 0)));
+  const years = i.contract_years === null || i.contract_years === undefined || i.contract_years === '' ? D(1) : D(i.contract_years);
+  const direct = round2(
+    D(i.total_hours).times(D(i.hourly_rate)).plus(D(i.fixed_amount ?? 0)).plus(D(i.yearly_rate ?? 0).times(years)),
+  );
   const overhead = round2(direct.times(D(i.overhead_pct)).div(100));
   const contingency = round2(direct.times(D(i.contingency_pct)).div(100));
   const devs = D(i.developers ?? 1).gt(0) ? D(i.developers ?? 1) : D(1);

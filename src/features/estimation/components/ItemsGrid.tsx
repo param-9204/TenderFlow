@@ -10,19 +10,22 @@ import { GridTd, GridTh } from '@/components/ui/grid';
 import { MAX_CONTRACT_YEARS, saveEstimateItem, type EstimateItem, type LineCategory } from '../api';
 
 /** Fields that can be edited in the grid. Amounts are computed by the database and stay read-only. */
-type EditableField = 'title' | 'contract_years' | 'total_hours' | 'hourly_rate' | 'fixed_amount' | 'overhead_pct' | 'tax_rate_pct';
+type EditableField =
+  | 'title' | 'contract_years' | 'total_hours' | 'hourly_rate' | 'yearly_rate' | 'fixed_amount' | 'yearwise_amount'
+  | 'overhead_pct' | 'tax_rate_pct';
 
 const LABEL: Record<EditableField, string> = {
   title: 'title', contract_years: 'contract years', total_hours: 'total hours', hourly_rate: 'hourly rate',
-  fixed_amount: 'fixed amount', overhead_pct: 'overhead %', tax_rate_pct: 'tax %',
+  yearly_rate: 'yearly rate', fixed_amount: 'direct amount', yearwise_amount: 'year-wise amount',
+  overhead_pct: 'overhead %', tax_rate_pct: 'tax %',
 };
 
 /** Hours and percentages without trailing zeros, e.g. "40.00" → "40". */
 const num = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '—' : D(v).toString());
 
 /**
- * Same rules as the item dialog: nothing required, blanks fall back (hours, rate, amount and percentages 0, title
- * empty, contract years none). Returns the value to save, or an error message.
+ * Same rules as the item dialog: nothing required, blanks fall back (hours, rates, amounts and percentages 0, title
+ * and year-wise amount empty, contract years 1). Returns the value to save, or an error message.
  */
 function parse(field: EditableField, raw: string): { value: unknown } | { error: string } {
   const v = raw.trim();
@@ -31,15 +34,18 @@ function parse(field: EditableField, raw: string): { value: unknown } | { error:
     case 'title':
       return v.length > MAX_LEN.title ? { error: `Up to ${MAX_LEN.title} characters` } : { value: v || null };
     case 'contract_years':
-      if (v === '') return { value: null };
+      if (v === '') return { value: 1 };
       return /^\d{1,2}$/.test(v) && Number(v) >= 1 && Number(v) <= MAX_CONTRACT_YEARS
         ? { value: Number(v) } : { error: `Contract: a whole number of years from 1 to ${MAX_CONTRACT_YEARS}` };
     case 'total_hours':
       return v === '' ? { value: '0' } : decimal(12, 2) ? { value: v } : { error: 'Hours: a number of 0 or more, up to 2 decimals' };
     case 'hourly_rate':
-      return v === '' ? { value: '0' } : decimal(16, 2) ? { value: v } : { error: 'Rate: a number of 0 or more, up to 2 decimals' };
+    case 'yearly_rate':
+      return v === '' ? { value: '0' } : decimal(14, 2) ? { value: v } : { error: 'Rate: a number of 0 or more, up to 2 decimals' };
     case 'fixed_amount':
       return v === '' ? { value: '0' } : decimal(16, 2) ? { value: v } : { error: 'Amount: a number of 0 or more, up to 2 decimals' };
+    case 'yearwise_amount':
+      return v === '' ? { value: null } : decimal(16, 2) ? { value: v } : { error: 'Amount: a number of 0 or more, up to 2 decimals' };
     case 'overhead_pct':
     case 'tax_rate_pct':
       return v === '' ? { value: '0' } : decimal(3, 4) ? { value: v } : { error: 'Percentage: a number of 0 or more, up to 4 decimals' };
@@ -53,9 +59,10 @@ const rawValue = (i: EstimateItem, field: EditableField) => {
 };
 
 /** Columns per line category. Editable columns name a field; the rest are calculated. */
+type TotalKey = 'hours' | 'direct' | 'overhead' | 'cost' | 'tax' | 'total';
 type Column =
-  | { kind: 'field'; field: EditableField; header: string; align: 'left' | 'right'; render: (i: EstimateItem, currency: string) => React.ReactNode }
-  | { kind: 'calc'; header: string; render: (i: EstimateItem, a: ItemAmounts, currency: string) => React.ReactNode; total?: 'hours' | 'direct' | 'overhead' | 'cost' | 'tax' | 'total' };
+  | { kind: 'field'; field: EditableField; header: string; align: 'left' | 'right'; render: (i: EstimateItem, currency: string) => React.ReactNode; total?: TotalKey }
+  | { kind: 'calc'; header: string; render: (i: EstimateItem, a: ItemAmounts, currency: string) => React.ReactNode; total?: TotalKey };
 
 const money = (v: string | ItemAmounts['cost'], currency: string, strong = false) => (
   <span className={cn('tabular whitespace-nowrap', strong && 'font-semibold')}>{fmtMoney(String(v), currency)}</span>
@@ -69,12 +76,18 @@ const YEARS: Column = {
   kind: 'field', field: 'contract_years', header: 'Contract (years)', align: 'right',
   render: (i) => <span className="tabular">{i.contract_years ?? '—'}</span>,
 };
-const HOURS: Column = { kind: 'field', field: 'total_hours', header: 'Total hours', align: 'right', render: (i) => <span className="tabular">{num(i.total_hours)}</span> };
+const HOURS: Column = { kind: 'field', field: 'total_hours', header: 'Total hours', align: 'right', total: 'hours', render: (i) => <span className="tabular">{num(i.total_hours)}</span> };
 const RATE: Column = { kind: 'field', field: 'hourly_rate', header: 'Rate/h', align: 'right', render: (i, c) => money(i.hourly_rate, c) };
-const FIXED: Column = { kind: 'field', field: 'fixed_amount', header: 'Fixed amount', align: 'right', render: (i, c) => money(i.fixed_amount, c) };
+const YEARLY_RATE: Column = { kind: 'field', field: 'yearly_rate', header: 'Yearly rate', align: 'right', render: (i, c) => money(i.yearly_rate ?? '0', c) };
+const YEARWISE: Column = {
+  kind: 'field', field: 'yearwise_amount', header: 'Year-wise amount', align: 'right',
+  render: (i, c) => (i.yearwise_amount === null || i.yearwise_amount === undefined ? <span className="text-muted">—</span> : money(i.yearwise_amount, c)),
+};
+const DIRECT_AMOUNT: Column = { kind: 'field', field: 'fixed_amount', header: 'Direct amount', align: 'right', total: 'direct', render: (i, c) => money(i.fixed_amount, c) };
 const OVERHEAD_PCT: Column = { kind: 'field', field: 'overhead_pct', header: 'Overhead %', align: 'right', render: (i) => <span className="tabular">{num(i.overhead_pct)}</span> };
 const TAX_PCT: Column = { kind: 'field', field: 'tax_rate_pct', header: 'Tax %', align: 'right', render: (i) => <span className="tabular">{num(i.tax_rate_pct)}</span> };
 const DIRECT: Column = { kind: 'calc', header: 'Direct', total: 'direct', render: (i, _a, c) => money(i.direct_amount, c) };
+const TOTAL_RATE: Column = { kind: 'calc', header: 'Total rate', total: 'direct', render: (i, _a, c) => money(i.direct_amount, c) };
 // Contingency is no longer captured; older lines that carry one show it inside overhead.
 const OVERHEAD: Column = { kind: 'calc', header: 'Overhead', total: 'overhead', render: (_i, a, c) => money(a.overhead.plus(a.contingency), c) };
 const COST: Column = { kind: 'calc', header: 'Cost', total: 'cost', render: (_i, a, c) => money(a.cost, c) };
@@ -83,8 +96,9 @@ const TOTAL: Column = { kind: 'calc', header: 'Total', total: 'total', render: (
 
 const COLUMNS: Record<LineCategory, Column[]> = {
   DEVELOPMENT: [TITLE, HOURS, RATE, DIRECT, OVERHEAD_PCT, OVERHEAD, COST, TAX_PCT, TAX, TOTAL],
-  AMC: [TITLE, YEARS, HOURS, RATE, DIRECT, OVERHEAD_PCT, OVERHEAD, COST, TAX_PCT, TAX, TOTAL],
-  OTHER: [TITLE, HOURS, RATE, FIXED, DIRECT, OVERHEAD_PCT, OVERHEAD, COST, TAX_PCT, TAX, TOTAL],
+  AMC: [TITLE, YEARS, YEARLY_RATE, TOTAL_RATE, OVERHEAD_PCT, OVERHEAD, COST, TAX_PCT, TAX, TOTAL],
+  // Other: no overhead or tax, so the total is the direct amount.
+  OTHER: [TITLE, DIRECT_AMOUNT, YEARWISE, TOTAL],
 };
 
 /** Totals for a set of lines, from the same per-line amounts the rows show. */
@@ -168,7 +182,7 @@ export function ItemsGrid({ tenderId, versionId, category, items, editable, curr
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[1000px] border-collapse text-sm">
+      <table className={cn("w-full border-collapse text-sm", columns.length > 5 && "min-w-[1000px]")}>
         <thead>
           <tr>
             {columns.map((c) => (
@@ -202,8 +216,8 @@ export function ItemsGrid({ tenderId, versionId, category, items, editable, curr
           <tr className="bg-bg/70 font-semibold">
             {columns.map((c, idx) => {
               if (idx === 0) return <GridTd key={c.header} align="left">Total ({items.length} item{items.length === 1 ? '' : 's'})</GridTd>;
-              if (c.kind === 'field' && c.field === 'total_hours') return <GridTd key={c.header}><span className="tabular">{totals.hours.toString()}</span></GridTd>;
-              if (c.kind === 'calc' && c.total && c.total !== 'hours') return <GridTd key={c.header}>{money(totals[c.total], currency)}</GridTd>;
+              if (c.total === 'hours') return <GridTd key={c.header}><span className="tabular">{totals.hours.toString()}</span></GridTd>;
+              if (c.total) return <GridTd key={c.header}>{money(totals[c.total], currency)}</GridTd>;
               return <GridTd key={c.header} />;
             })}
             {editable && <GridTd />}

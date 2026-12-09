@@ -95,6 +95,9 @@ export interface TenderListRow {
   category: string;
   categories: string[];
   third_party_collaboration: boolean;
+  /** Tender documents uploaded with the tender (list view). */
+  document_count: number;
+  created_at: string;
   city: string | null;
   state: string | null;
   estimated_value: string | null;

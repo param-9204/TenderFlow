@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 import { useAction } from '@/lib/useAction';
 import { CATEGORIES, OVERALL_STATUSES, categoriesLabel, categoryLabel, PRIORITIES, type TenderListRow } from '@/types/tender';
 import { useProfiles } from '@/features/users/api';
-import { TenderDocsCell, useTenderDocumentCounts } from '@/features/documents/TenderDocsCell';
+import { TenderDocsCell } from '@/features/documents/TenderDocsCell';
 import { fetchTendersForExport, useTenderList, type TenderFilters } from './api';
 
 const FILTER_KEYS = ['q', 'status', 'category', 'priority', 'manager', 'from', 'to', 'sort', 'dir'] as const;
@@ -65,7 +65,6 @@ export function TenderListPage() {
   filters.archived = params.get('archived') === '1';
   const [search, setSearch] = React.useState(filters.q ?? '');
   const list = useTenderList(filters, page, pageSize);
-  const docCounts = useTenderDocumentCounts((list.data?.rows ?? []).map((r) => r.id));
 
   function setFilter(key: string, value: string | undefined) {
     const next = new URLSearchParams(params);
@@ -89,6 +88,8 @@ export function TenderListPage() {
     {
       id: 'title',
       header: 'Tender',
+      // Sorts by when the tender was added (newest first on the first click).
+      sortDescFirst: true,
       cell: ({ row: { original: r } }) => (
         <div className="max-w-xs min-w-52">
           <div className="flex items-center gap-2 font-mono text-[11px] text-muted">
@@ -114,6 +115,7 @@ export function TenderListPage() {
     },
     {
       id: 'estimated_value',
+      sortDescFirst: true,
       header: 'Value',
       cell: ({ row: { original: r } }) => <span className="tabular whitespace-nowrap">{r.estimated_value ? fmtMoney(r.estimated_value, r.currency) : <span className="text-muted">—</span>}</span>,
     },
@@ -123,30 +125,31 @@ export function TenderListPage() {
       cell: ({ row: { original: r } }) => <DeadlineCell iso={r.submission_deadline_at} tz={r.timezone} done={isFinal(r.overall_status)} />,
     },
     {
-      id: 'documents',
+      id: 'document_count',
       header: 'Documents',
-      enableSorting: false,
+      sortDescFirst: true,
       cell: ({ row: { original: r } }) => (
-        <TenderDocsCell tenderId={r.id} title={r.title} status={r.overall_status} count={docCounts.data?.[r.id]} />
+        <TenderDocsCell tenderId={r.id} title={r.title} status={r.overall_status} count={r.document_count} />
       ),
     },
     {
       id: 'third_party_collaboration',
       header: 'Third-party collaboration',
-      enableSorting: false,
+      sortDescFirst: true,
       // Blank when there is no third-party collaboration.
       cell: ({ row: { original: r } }) => (r.third_party_collaboration ? <Badge tone="info">Yes</Badge> : null),
     },
     { id: 'overall_status', header: 'Progress', cell: ({ row: { original: r } }) => <StageProgress row={r} /> },
     {
       id: 'priority',
+      sortDescFirst: true,
       header: 'Priority',
       cell: ({ row: { original: r } }) =>
         r.priority === 'HIGH' || r.priority === 'CRITICAL'
           ? <Badge tone={r.priority === 'CRITICAL' ? 'danger' : 'warning'}>{humanize(r.priority)}</Badge>
           : <span className="text-muted">{humanize(r.priority)}</span>,
     },
-    { id: 'updated_at', header: 'Updated', cell: ({ row: { original: r } }) => <span className="text-xs whitespace-nowrap text-muted tabular">{fmtDateTime(r.updated_at)}</span> },
+    { id: 'updated_at', sortDescFirst: true, header: 'Updated', cell: ({ row: { original: r } }) => <span className="text-xs whitespace-nowrap text-muted tabular">{fmtDateTime(r.updated_at)}</span> },
   ];
 
   const exportCsv = useAction(async () => {

@@ -48,6 +48,19 @@ describe('item amounts', () => {
     expect(a.total.toFixed(2)).toBe('86730.00');
   });
 
+  it('AMC: total rate = yearly rate × contract years, then overhead and tax', () => {
+    const a = itemAmounts(item({ yearly_rate: '200000', contract_years: 3, overhead_pct: '10', tax_rate_pct: '18' }));
+    expect(a.direct.toFixed(2)).toBe('600000.00');
+    expect(a.overhead.toFixed(2)).toBe('60000.00');
+    expect(a.cost.toFixed(2)).toBe('660000.00');
+    expect(a.tax.toFixed(2)).toBe('118800.00');
+    expect(a.total.toFixed(2)).toBe('778800.00');
+  });
+
+  it('AMC: blank contract years count as 1', () => {
+    expect(itemAmounts(item({ yearly_rate: '200000', contract_years: null })).direct.toFixed(2)).toBe('200000.00');
+  });
+
   it('prices a fixed amount with no hours', () => {
     const a = itemAmounts(item({ fixed_amount: '60000', tax_rate_pct: '18' }));
     expect(a.direct.toFixed(2)).toBe('60000.00');
