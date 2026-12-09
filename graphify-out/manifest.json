@@ -444,9 +444,9 @@
     "semantic_hash": ""
   },
   "src/app/RouteError.tsx": {
-    "mtime": 1796014917.3250391,
-    "seen": 1796015005.172777,
-    "ast_hash": "008dcd685fdff0fd9a835aca77856d54",
+    "mtime": 1796817034.3229635,
+    "seen": 1796817056.607674,
+    "ast_hash": "297a0d0672d84b94086e5c4b6ff1d6b8",
     "semantic_hash": ""
   },
   "src/components/StageProgress.tsx": {
