@@ -10,7 +10,7 @@ import { supabase, rpc } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { Field, Input, PasswordInput } from '@/components/ui/form-controls';
 import { Card } from '@/components/ui/layout';
-import { useAuth } from '@/app/auth';
+import { DEACTIVATED_ACCOUNT_MESSAGE, useAuth } from '@/app/auth';
 import { errorMessage, PASSWORD_MIN_LENGTH } from '@/lib/utils';
 
 function AuthShell({ title, children }: { title: string; children: React.ReactNode }) {
@@ -51,22 +51,40 @@ const passwordRule = z.string().min(PASSWORD_MIN_LENGTH, `Use at least ${PASSWOR
 const loginSchema = z.object({ email: zEmail(), password: z.string().min(1, 'Required') });
 
 export function LoginPage() {
-  const { session } = useAuth();
+  const { session, profile, authNotice, clearAuthNotice } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? '/';
   const form = useForm<z.infer<typeof loginSchema>>({ resolver: zodResolver(loginSchema) });
 
-  if (session) return <Navigate to={from} replace />;
+  if (session && profile?.is_active) return <Navigate to={from} replace />;
 
   const onSubmit = form.handleSubmit(async (v) => {
-    const { error } = await supabase.auth.signInWithPassword(v);
+    clearAuthNotice();
+    const { data, error } = await supabase.auth.signInWithPassword(v);
     if (error) {
       form.setError('root', { message: error.message });
       return;
     }
+    const { data: prof, error: profErr } = await supabase
+      .from('profiles')
+      .select('is_active')
+      .eq('id', data.user.id)
+      .maybeSingle();
+    if (profErr || !prof) {
+      await supabase.auth.signOut();
+      form.setError('root', { message: 'Your account has no active profile. Contact an administrator.' });
+      return;
+    }
+    if (!prof.is_active) {
+      await supabase.auth.signOut();
+      form.setError('root', { message: DEACTIVATED_ACCOUNT_MESSAGE });
+      return;
+    }
     navigate(from, { replace: true });
   });
+
+  const alertMessage = form.formState.errors.root?.message ?? authNotice;
 
   return (
     <AuthShell title="Sign in">
@@ -77,7 +95,11 @@ export function LoginPage() {
         <Field label="Password" htmlFor="password" error={form.formState.errors.password?.message}>
           <PasswordInput id="password" autoComplete="current-password" {...form.register('password')} />
         </Field>
-        {form.formState.errors.root && <p role="alert" className="text-sm text-danger">{form.formState.errors.root.message}</p>}
+        {alertMessage && (
+          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink">
+            {alertMessage}
+          </p>
+        )}
         <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>
           Sign in
         </Button>

@@ -2,7 +2,7 @@ import * as React from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Briefcase, History, KeyRound, LayoutGrid, LogOut, Menu, Settings, Users, X } from 'lucide-react';
 import { useAuth } from '@/app/auth';
-import type { ModuleKey } from '@/lib/permissions';
+import { effectiveUserRole, type ModuleKey } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { LoadingState } from '@/components/common';
@@ -78,7 +78,9 @@ export function AppLayout() {
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-semibold" aria-hidden>{initials(name)}</span>
             <div className="min-w-0 flex-1 leading-tight">
               <p className="truncate text-sm">{name}</p>
-              <p className="text-[11px] text-white/55">{isAdmin ? 'Admin' : 'Member · view only'}</p>
+              <p className="text-[11px] text-white/55">
+                {isAdmin ? 'Admin' : effectiveUserRole(profile) === 'EDITOR' ? 'Editor · selected bids' : 'Member · view only'}
+              </p>
             </div>
           </div>
           <div className="mt-1 flex gap-1">

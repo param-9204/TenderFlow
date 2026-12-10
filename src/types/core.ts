@@ -8,6 +8,8 @@ export interface Organization {
   /** Standard hourly rate per estimate role, as decimal strings in default_currency, e.g. { BACKEND: '1500.00' }. */
 }
 
+export type UserRole = 'ADMIN' | 'EDITOR' | 'MEMBER';
+
 export interface Profile {
   id: string;
   organization_id: string;
@@ -15,7 +17,9 @@ export interface Profile {
   full_name: string;
   phone: string | null;
   is_active: boolean;
-  /** Admins do everything. Members only read the tenders they are added to. */
+  /** Role determines access: ADMIN (all bids), EDITOR (write without delete on selected bids), MEMBER (read-only on selected bids). */
+  role: UserRole;
+  /** Admins do everything. Kept in sync with role === 'ADMIN'. */
   is_admin: boolean;
   must_change_password: boolean;
   created_at: string;

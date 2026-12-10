@@ -155,7 +155,7 @@ export function TenderDocumentsManager({ tender: t }: { tender: Tender }) {
   const [busy, setBusy] = React.useState(false);
   const [preview, setPreview] = React.useState<TenderDocument | null>(null);
   const editable = can('documents', 'create') && canEditStage(t, 'documents');
-  const canRemove = can('documents', 'update') && canEditStage(t, 'documents');
+  const canRemove = can('documents', 'delete') && canEditStage(t, 'documents');
 
   async function onPick(picked: FileList | null) {
     const files = acceptFiles(picked, []);

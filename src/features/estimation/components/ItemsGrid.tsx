@@ -139,11 +139,12 @@ export function lineTotals(items: EstimateItem[]) {
  * Click a value to edit it in place: Enter or leaving the cell saves, Escape cancels. One field is saved at a time,
  * then the version totals are recalculated by the database.
  */
-export function ItemsGrid({ tenderId, versionId, items, editable, currency, onSaved, onEdit, onDelete, deleting }: {
+export function ItemsGrid({ tenderId, versionId, items, editable, canDelete, currency, onSaved, onEdit, onDelete, deleting }: {
   tenderId: string;
   versionId: string;
   items: EstimateItem[];
   editable: boolean;
+  canDelete: boolean;
   currency: string;
   onSaved: () => unknown;
   onEdit: (item: EstimateItem) => void;
@@ -236,9 +237,11 @@ export function ItemsGrid({ tenderId, versionId, items, editable, currency, onSa
                     <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit all fields of ${i.title ?? 'untitled item'}`} title="Edit all fields, category and notes" onClick={() => onEdit(i)}>
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button size="icon" variant="ghost" className="h-8 w-8 text-danger-ink hover:bg-danger-soft" aria-label={`Delete ${i.title ?? 'untitled item'}`} title="Delete" disabled={deleting} onClick={() => onDelete(i.id)}>
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    {canDelete && (
+                      <Button size="icon" variant="ghost" className="h-8 w-8 text-danger-ink hover:bg-danger-soft" aria-label={`Delete ${i.title ?? 'untitled item'}`} title="Delete" disabled={deleting} onClick={() => onDelete(i.id)}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
                   </div>
                 </GridTd>
               )}

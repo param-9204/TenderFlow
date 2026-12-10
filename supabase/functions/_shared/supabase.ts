@@ -46,6 +46,10 @@ export async function requireUser(req: Request): Promise<{ client: SupabaseClien
   const client = userClient(req);
   const { data, error } = await client.auth.getUser();
   if (error || !data.user) throw new HttpError(401, 'Not authenticated');
+  const { data: profile, error: profErr } = await client.from('profiles').select('is_active').eq('id', data.user.id).maybeSingle();
+  if (profErr || !profile || !profile.is_active) {
+    throw new HttpError(403, 'Your account has been deactivated by admin.');
+  }
   return { client, userId: data.user.id };
 }
 

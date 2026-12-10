@@ -2,6 +2,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAuth } from '@/app/auth';
+import { effectiveUserRole } from '@/lib/permissions';
 import { useAction } from '@/lib/useAction';
 import { MAX_LEN, zName, zText } from '@/lib/validation';
 import { Button } from '@/components/ui/button';
@@ -112,7 +113,7 @@ export function ChecklistItemDialog({ tenderId, value: v, editable, onClose, onS
             name="owner_id"
             options={[
               { value: '', label: 'No owner' },
-              ...(profiles.data ?? []).filter((p) => p.is_admin).map((p) => ({ value: p.id, label: p.full_name || p.email })),
+              ...(profiles.data ?? []).filter((p) => p.is_admin || effectiveUserRole(p) === 'EDITOR').map((p) => ({ value: p.id, label: p.full_name || p.email })),
             ]}
           />
         </Field>

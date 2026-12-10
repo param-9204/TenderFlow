@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { invokeFunction } from '@/lib/supabase';
 import { cn, errorMessage } from '@/lib/utils';
 import { zEmail, zName } from '@/lib/validation';
+import type { UserRole } from '@/types/core';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form-controls';
 import { Dialog } from '@/components/ui/layout';
@@ -19,17 +20,24 @@ const inviteSchema = z.object({
 
 export function InviteUserDialog({ onClose }: { onClose: () => void }) {
   const invalidateAccess = useInvalidateAccess();
-  const [isAdmin, setIsAdmin] = React.useState(false);
+  const [role, setRole] = React.useState<UserRole>('MEMBER');
   const [tenderIds, setTenderIds] = React.useState<string[]>([]);
   const form = useForm<z.infer<typeof inviteSchema>>({ resolver: zodResolver(inviteSchema), defaultValues: { email: '', full_name: '' } });
+  const isAdmin = role === 'ADMIN';
 
   const submit = form.handleSubmit(async (v) => {
     if (!isAdmin && tenderIds.length === 0) {
-      form.setError('root', { message: 'Choose at least one tender this member can see, or invite them as an admin.' });
+      form.setError('root', { message: 'Choose at least one tender this user can access, or invite them as an admin.' });
       return;
     }
     try {
-      await invokeFunction('invite-user', { ...v, is_admin: isAdmin, tender_ids: isAdmin ? [] : tenderIds, redirect_to: `${window.location.origin}/change-password` });
+      await invokeFunction('invite-user', {
+        ...v,
+        role,
+        is_admin: isAdmin,
+        tender_ids: isAdmin ? [] : tenderIds,
+        redirect_to: `${window.location.origin}/change-password`,
+      });
       toast.success('Invitation sent');
       await invalidateAccess();
       onClose();
@@ -58,12 +66,16 @@ export function InviteUserDialog({ onClose }: { onClose: () => void }) {
           </Field>
           <fieldset className="space-y-2">
             <legend className="mb-1 text-[13px] font-medium">Access</legend>
-            <AccessOption checked={!isAdmin} onSelect={() => setIsAdmin(false)} title="Member" text="Sees only the tenders you choose, and only their documents. Cannot change anything." />
-            <AccessOption checked={isAdmin} onSelect={() => setIsAdmin(true)} title="Admin" text="Creates and runs every tender, invites users, changes settings." />
+            <AccessOption checked={role === 'MEMBER'} onSelect={() => setRole('MEMBER')} title="Member" text="Sees only the tenders you choose, and only their documents. Cannot change anything." />
+            <AccessOption checked={role === 'EDITOR'} onSelect={() => setRole('EDITOR')} title="Editor" text="Can view and edit only the tenders you choose. Cannot remove or delete anything." />
+            <AccessOption checked={role === 'ADMIN'} onSelect={() => setRole('ADMIN')} title="Admin" text="Creates and runs every tender, invites users, changes settings." />
           </fieldset>
         </div>
         <div>
-          <p className="mb-1.5 text-[13px] font-medium">Tenders this member can see{!isAdmin && <span className="text-danger-ink"> *</span>}</p>
+          <p className="mb-1.5 text-[13px] font-medium">
+            {role === 'EDITOR' ? 'Tenders this editor can edit' : 'Tenders this member can see'}
+            {!isAdmin && <span className="text-danger-ink"> *</span>}
+          </p>
           {isAdmin ? <p className="rounded-md bg-sunken p-3 text-[13px] text-muted">Admins see every tender.</p> : <TenderPicker value={tenderIds} onChange={setTenderIds} />}
         </div>
       </div>

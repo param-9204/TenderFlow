@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/app/auth';
 import { rpc } from '@/lib/supabase';
+import { effectiveUserRole } from '@/lib/permissions';
 import { daysRemaining, deadlineLabel, fmtDate, fmtDateTime, localInputToIso } from '@/lib/dates';
 import { fmtMoney } from '@/lib/money';
 import { humanize } from '@/lib/status';
@@ -64,7 +65,7 @@ export function OverviewTab({ tender: t }: TabProps) {
           </Button>
         </div>
       )}
-      {!isAdmin && (
+      {!canUpdate && (
         <p className="rounded-md bg-sunken px-4 py-3 text-[13px] text-muted">
           You have view access to this tender. Open <Link className="font-medium text-ink underline decoration-accent decoration-2 underline-offset-4" to={`/tenders/${t.id}/documents`}>Documents & checklist</Link> to see what is prepared for submission.
         </p>
@@ -154,17 +155,22 @@ function AccessCard({ tenderId }: { tenderId: string }) {
   const rows = assignments.data ?? [];
   return (
     <Card>
-      <CardHeader title="People with access" description="Members see this tender's summary, checklist and documents. Admins see every tender." />
+      <CardHeader title="People with access" description="Editors can edit this tender without removing items; members have view-only access. Admins see every tender." />
       <CardBody className="text-sm">
         {rows.length === 0 ? (
-          <p className="text-muted">No members added. Only admins can see this tender.</p>
+          <p className="text-muted">No editors or members added. Only admins can see this tender.</p>
         ) : (
           <ul className="flex flex-wrap gap-2">
-            {rows.map((a) => (
-              <li key={a.id} className="rounded-full bg-sunken px-3 py-1 text-[13px]">
-                {a.user_id ? profileName(profiles.data, a.user_id) : `Team: ${teams.data?.find((x) => x.id === a.team_id)?.name ?? '—'}`}
-              </li>
-            ))}
+            {rows.map((a) => {
+              const p = a.user_id ? profiles.data?.find((x) => x.id === a.user_id) : undefined;
+              const isEditor = effectiveUserRole(p) === 'EDITOR';
+              return (
+                <li key={a.id} className="inline-flex items-center gap-1.5 rounded-full bg-sunken px-3 py-1 text-[13px]">
+                  <span>{a.user_id ? profileName(profiles.data, a.user_id) : `Team: ${teams.data?.find((x) => x.id === a.team_id)?.name ?? '—'}`}</span>
+                  {isEditor && <span className="text-xs text-muted">· Editor</span>}
+                </li>
+              );
+            })}
           </ul>
         )}
       </CardBody>
@@ -206,16 +212,17 @@ function AssignForm({ tenderId, onClose, initialUsers, initialTeams }: { tenderI
   const members = (profiles.data ?? []).filter((p) => !p.is_admin);
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="People with access" description="Members you add can view this tender's documents. Admins already see everything." wide
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="People with access" description="Editors you add can edit this tender (without removing); members can view it. Admins already see everything." wide
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button loading={save.isPending} onClick={() => save.mutate()}>Save</Button></>}>
       <div className="grid gap-6 sm:grid-cols-2">
         <fieldset className="max-h-72 space-y-2 overflow-y-auto">
-          <legend className="mb-2 text-[13px] font-medium">Members</legend>
-          {members.length === 0 && <p className="text-[13px] text-muted">No members yet. Invite one from Team.</p>}
+          <legend className="mb-2 text-[13px] font-medium">Editors &amp; members</legend>
+          {members.length === 0 && <p className="text-[13px] text-muted">No editors or members yet. Invite one from Team.</p>}
           {members.map((p) => (
             <label key={p.id} className="flex items-center gap-2 text-sm">
               <Checkbox checked={users.includes(p.id)} onCheckedChange={(c) => toggle(users, setUsers, p.id, c === true)} />
-              {p.full_name || p.email}
+              <span>{p.full_name || p.email}</span>
+              <span className="text-xs text-muted">· {effectiveUserRole(p) === 'EDITOR' ? 'Editor' : 'Member'}</span>
             </label>
           ))}
         </fieldset>

@@ -1,10 +1,13 @@
 import { handle, json, HttpError, dbError, internalError, readJson, appOrigins, UUID_RE } from '../_shared/http.ts';
 import { adminClient, requireUser } from '../_shared/supabase.ts';
 
+type InviteRole = 'ADMIN' | 'EDITOR' | 'MEMBER';
+
 interface Invite {
   email: string;
   full_name: string;
-  /** Admins can do everything. Members only see the tenders listed in tender_ids (read-only documents). */
+  /** Admins do everything. Editors write on tender_ids (no remove). Members read tender_ids. */
+  role: InviteRole;
   is_admin: boolean;
   tender_ids: string[];
   redirect_to: string;
@@ -12,6 +15,7 @@ interface Invite {
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const MAX_TENDERS = 200;
+const INVITE_ROLES = new Set<InviteRole>(['ADMIN', 'EDITOR', 'MEMBER']);
 
 /** Only an origin listed in APP_ORIGINS is honoured; the path is always /change-password. */
 function redirectTo(requested: unknown): string {
@@ -38,7 +42,11 @@ function parse(raw: unknown): Invite {
   if (fullName.length < 1 || fullName.length > 120) throw new HttpError(400, 'Full name must be 1–120 characters');
 
   if (b.is_admin !== undefined && typeof b.is_admin !== 'boolean') throw new HttpError(400, 'is_admin must be a boolean');
-  const isAdmin = b.is_admin === true;
+  if (b.role !== undefined && (typeof b.role !== 'string' || !INVITE_ROLES.has(b.role as InviteRole))) {
+    throw new HttpError(400, 'role must be ADMIN, EDITOR, or MEMBER');
+  }
+  const role: InviteRole = b.role ? (b.role as InviteRole) : (b.is_admin === true ? 'ADMIN' : 'MEMBER');
+  const isAdmin = role === 'ADMIN';
 
   if (b.tender_ids !== undefined && !Array.isArray(b.tender_ids)) throw new HttpError(400, 'tender_ids must be an array');
   const tenderIds = (b.tender_ids ?? []) as unknown[];
@@ -46,7 +54,7 @@ function parse(raw: unknown): Invite {
   if (!tenderIds.every((id): id is string => typeof id === 'string' && UUID_RE.test(id))) throw new HttpError(400, 'Invalid tender id');
   if (!isAdmin && tenderIds.length === 0) throw new HttpError(400, 'Choose at least one tender, or invite as admin');
 
-  return { email, full_name: fullName, is_admin: isAdmin, tender_ids: [...new Set(tenderIds)], redirect_to: redirectTo(b.redirect_to) };
+  return { email, full_name: fullName, role, is_admin: isAdmin, tender_ids: [...new Set(tenderIds)], redirect_to: redirectTo(b.redirect_to) };
 }
 
 Deno.serve(
@@ -79,6 +87,7 @@ Deno.serve(
       p_full_name: body.full_name,
       p_is_admin: body.is_admin,
       p_tender_ids: body.tender_ids,
+      p_role: body.role,
     });
     if (error) throw dbError('create_invited_profile', error);
 

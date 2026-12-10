@@ -13,6 +13,9 @@ const queryClient = new QueryClient({
   // One place that reports failed writes. Set `meta: { silent: true }` on a mutation that shows its own error.
   mutationCache: new MutationCache({
     onError: (error, _vars, _ctx, mutation) => {
+      if (isPermissionError(error)) {
+        void queryClient.invalidateQueries({ queryKey: ['me', 'profile'] });
+      }
       if (mutation.meta?.silent) return;
       toast.error(errorMessage(error));
     },

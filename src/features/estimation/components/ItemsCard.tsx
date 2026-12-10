@@ -62,11 +62,12 @@ function toForm(i: Partial<EstimateItem>): ItemValues {
  * Estimate lines for one version in a single table (Development, AMC, Other), editable in place, with the version
  * totals as its last row. Amounts are computed by the database; the dialog shows a preview.
  */
-export function ItemsCard({ tenderId, version, items, editable, currency, onSaved }: {
+export function ItemsCard({ tenderId, version, items, editable, canDelete, currency, onSaved }: {
   tenderId: string;
   version: EstimateVersion;
   items: EstimateItem[];
   editable: boolean;
+  canDelete: boolean;
   currency: string;
   onSaved: () => unknown;
 }) {
@@ -101,6 +102,7 @@ export function ItemsCard({ tenderId, version, items, editable, currency, onSave
               versionId={version.id}
               items={items}
               editable={editable}
+              canDelete={canDelete}
               currency={currency}
               onSaved={onSaved}
               onEdit={setEditing}

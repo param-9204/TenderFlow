@@ -41,6 +41,7 @@ export function EstimationTab({ tender: t }: TabProps) {
   const compareVersion = list.find((v) => v.id === compareWith && v.id !== current?.id);
   const compareContent = useVersionContent(t.id, compareVersion?.id);
   const editable = !!current && EDITABLE_VERSION.includes(current.status) && can('estimation', 'update') && canChange;
+  const canDelete = editable && can('estimation', 'delete');
   const hasOpen = list.some((v) => v.status === 'DRAFT');
 
   const refresh = () => qc.invalidateQueries({ queryKey: estimateKeys.all(t.id) });
@@ -122,7 +123,7 @@ export function EstimationTab({ tender: t }: TabProps) {
           )}
           {content.isLoading ? <LoadingState /> : content.error ? <ErrorState error={content.error} onRetry={() => content.refetch()} /> : content.data && (
             <>
-              <ItemsCard tenderId={t.id} version={current} items={content.data.items} editable={editable} currency={t.currency} onSaved={refresh} />
+              <ItemsCard tenderId={t.id} version={current} items={content.data.items} editable={editable} canDelete={canDelete} currency={t.currency} onSaved={refresh} />
             </>
           )}
           <VersionHistory versions={list} currency={t.currency} onSelect={setSelected} />

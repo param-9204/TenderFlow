@@ -4,6 +4,7 @@ import { Search, UserPlus } from 'lucide-react';
 import { useAuth } from '@/app/auth';
 import { fmtDateTime } from '@/lib/dates';
 import { clickableRow } from '@/lib/clickableRow';
+import { effectiveUserRole } from '@/lib/permissions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/form-controls';
 import { Badge, Card, Table, Td, Th } from '@/components/ui/layout';
@@ -37,7 +38,7 @@ export function UsersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Team"
-        description="Admins run every tender. Members only see the tenders you add them to, and only their documents."
+        description="Admins run every tender. Editors edit only the tenders you add them to (cannot remove). Members only view the tenders you add them to."
         actions={can('users', 'create') && <Button onClick={() => setInviteOpen(true)}><UserPlus className="h-4 w-4" /> Invite user</Button>}
       />
       <Card>
@@ -60,9 +61,16 @@ export function UsersPage() {
                         <div className="text-xs text-muted">{p.email}</div>
                       </Td>
                       <Td>
-                        {p.is_admin
-                          ? <Badge tone="info">Admin</Badge>
-                          : <span className="text-[13px]">Member <span className="text-muted">· {tenderCount[p.id] ?? 0} tender{(tenderCount[p.id] ?? 0) === 1 ? '' : 's'}</span></span>}
+                        {effectiveUserRole(p) === 'ADMIN' ? (
+                          <Badge tone="info">Admin</Badge>
+                        ) : effectiveUserRole(p) === 'EDITOR' ? (
+                          <span className="inline-flex flex-wrap items-center gap-1.5 text-[13px]">
+                            <Badge tone="warning">Editor</Badge>
+                            <span className="text-muted">· {tenderCount[p.id] ?? 0} tender{(tenderCount[p.id] ?? 0) === 1 ? '' : 's'}</span>
+                          </span>
+                        ) : (
+                          <span className="text-[13px]">Member <span className="text-muted">· {tenderCount[p.id] ?? 0} tender{(tenderCount[p.id] ?? 0) === 1 ? '' : 's'}</span></span>
+                        )}
                       </Td>
                       <Td>
                         <div className="flex flex-wrap gap-1">

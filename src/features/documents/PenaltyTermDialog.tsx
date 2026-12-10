@@ -2,6 +2,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAuth } from '@/app/auth';
+import { effectiveUserRole } from '@/lib/permissions';
 import { statusLabel } from '@/lib/status';
 import { useAction } from '@/lib/useAction';
 import { MAX_LEN, zName, zText } from '@/lib/validation';
@@ -158,7 +159,7 @@ export function PenaltyTermDialog({ tenderId, value: v, editable, onClose, onSav
             name="owner_id"
             options={[
               { value: '', label: 'No owner' },
-              ...(profiles.data ?? []).filter((p) => p.is_admin).map((p) => ({ value: p.id, label: p.full_name || p.email })),
+              ...(profiles.data ?? []).filter((p) => p.is_admin || effectiveUserRole(p) === 'EDITOR').map((p) => ({ value: p.id, label: p.full_name || p.email })),
             ]}
           />
         </Field>
