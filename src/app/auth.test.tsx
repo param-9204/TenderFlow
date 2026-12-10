@@ -29,7 +29,10 @@ const mocks = vi.hoisted(() => {
       realtimeHandler = cb;
       return channelObj;
     }),
-    subscribe: vi.fn(() => channelObj),
+    subscribe: vi.fn((cb?: (status: string) => void) => {
+      cb?.('SUBSCRIBED');
+      return channelObj;
+    }),
   };
 
   const from = vi.fn((table: string) => {

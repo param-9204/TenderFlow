@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ChevronDown, ChevronRight, Download, Eye, Link2, Plus, Unlink } from 'lucide-react';
 import { useAuth } from '@/app/auth';
@@ -17,7 +18,7 @@ import { ListButton } from '@/components/ui/popover';
 import { StatusBadge } from '@/components/StatusBadge';
 import type { Tender, TenderDocument } from '@/types/tender';
 import { useProfiles, profileName } from '@/features/users/api';
-import { useInvalidateTender, useTenderDocuments } from '@/features/tenders/api';
+import { tenderKeys, useTenderDocuments } from '@/features/tenders/api';
 import type { TabProps } from '@/features/tenders/types';
 import { UploadButton } from './UploadButton';
 import { DocumentTable } from './DocumentsTab';
@@ -26,6 +27,7 @@ import { DocumentPreviewDialog, fileSize, uploadedVersions } from './DocumentPre
 import {
   docCategoryLabel,
   penaltyKindLabel,
+  penaltyTermsKeys,
   savePenaltyTerm,
   usePenaltyTerms,
   type PenaltyTermItem,
@@ -39,9 +41,9 @@ const REVIEWED_STATUSES = ['ACKNOWLEDGED', 'MITIGATED', 'NOT_APPLICABLE'];
 /** Penalty, terms & conditions stage: track penalty clauses and contractual terms with linked documents and details. */
 export function PenaltyTermsTab({ tender: t }: TabProps) {
   const { can } = useAuth();
+  const qc = useQueryClient();
   const items = usePenaltyTerms(t.id);
   const docs = useTenderDocuments(t.id, { module: 'documents' });
-  const invalidate = useInvalidateTender();
 
   const [filter, setFilter] = React.useState<'ALL' | PenaltyTermKind>('ALL');
   const [editing, setEditing] = React.useState<Partial<PenaltyTermItem> | null>(null);
@@ -64,7 +66,12 @@ export function PenaltyTermsTab({ tender: t }: TabProps) {
     [docs.data],
   );
 
-  const refresh = () => invalidate(t.id);
+  const refreshTerms = () => qc.invalidateQueries({ queryKey: penaltyTermsKeys.all(t.id) });
+  const refreshWithDocs = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: penaltyTermsKeys.all(t.id) }),
+      qc.invalidateQueries({ queryKey: tenderKeys.documentsBase(t.id) }),
+    ]);
 
   if (items.isLoading) return <LoadingState />;
   if (items.error) return <ErrorState error={items.error} onRetry={() => items.refetch()} />;
@@ -156,7 +163,7 @@ export function PenaltyTermsTab({ tender: t }: TabProps) {
                     canEdit={canEdit}
                     onOpen={() => setEditing(i)}
                     onLink={() => setLinking(i)}
-                    onUpdated={refresh}
+                    onUpdated={refreshWithDocs}
                     onPreview={(doc, versionId) => setPreview({ doc, versionId })}
                   />
                 ))}
@@ -175,7 +182,7 @@ export function PenaltyTermsTab({ tender: t }: TabProps) {
           value={editing}
           editable={canEdit}
           onClose={() => setEditing(null)}
-          onSaved={refresh}
+          onSaved={refreshTerms}
         />
       )}
       {linking && (
@@ -184,7 +191,7 @@ export function PenaltyTermsTab({ tender: t }: TabProps) {
           item={linking}
           docs={docs.data ?? []}
           onClose={() => setLinking(null)}
-          onDone={refresh}
+          onDone={refreshTerms}
         />
       )}
       {preview && (
@@ -342,7 +349,7 @@ function PenaltyTermRow({ item: i, tender: t, doc, canEdit, onOpen, onLink, onUp
 
 /** Supporting files specifically uploaded under Penalty or Terms & conditions categories. */
 function PenaltyTermsDocumentsCard({ tender: t, docs, canUpload }: { tender: Tender; docs: TenderDocument[]; canUpload: boolean }) {
-  const invalidate = useInvalidateTender();
+  const qc = useQueryClient();
   const [category, setCategory] = React.useState<(typeof PT_DOC_CATEGORIES)[number]>('PENALTY');
   const [title, setTitle] = React.useState('');
 
@@ -373,7 +380,7 @@ function PenaltyTermsDocumentsCard({ tender: t, docs, canUpload }: { tender: Ten
               variant="default"
               onDone={async () => {
                 setTitle('');
-                await invalidate(t.id);
+                await qc.invalidateQueries({ queryKey: tenderKeys.documentsBase(t.id) });
               }}
             />
           </div>

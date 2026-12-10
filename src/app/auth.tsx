@@ -30,6 +30,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = React.useState<Session | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [authNotice, setAuthNotice] = React.useState<string | null>(null);
+  const [realtimeUserId, setRealtimeUserId] = React.useState<string | null>(null);
   const signingOutRef = React.useRef(false);
   const qc = useQueryClient();
 
@@ -40,19 +41,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     const { data } = supabase.auth.onAuthStateChange((_event, s) => {
       setSession(s);
-      if (!s) qc.clear();
+      if (!s) {
+        setRealtimeUserId(null);
+        qc.clear();
+      }
     });
     return () => data.subscription.unsubscribe();
   }, [qc]);
 
   const userId = session?.user.id;
+  const realtimeConnected = !!userId && realtimeUserId === userId;
 
   const profileQ = useQuery({
     queryKey: ['me', 'profile', userId],
     enabled: !!userId,
-    staleTime: 5_000,
-    refetchInterval: 10_000,
-    refetchOnWindowFocus: true,
+    staleTime: 5 * 60_000,
+    // Rely on Supabase Realtime push when connected; fall back to light polling if Realtime drops.
+    refetchInterval: realtimeConnected ? false : 30_000,
+    refetchOnWindowFocus: !realtimeConnected,
     queryFn: () => unwrap(supabase.from('profiles').select('*').eq('id', userId!).single()) as Promise<Profile>,
   });
 
@@ -76,7 +82,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        setRealtimeUserId(status === 'SUBSCRIBED' ? userId : null);
+      });
     return () => {
       void supabase.removeChannel(channel);
     };
@@ -100,16 +108,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const orgQ = useQuery({
     queryKey: ['me', 'org', profileQ.data?.organization_id],
     enabled: !!profileQ.data?.is_active,
+    staleTime: 10 * 60_000,
     queryFn: () => unwrap(supabase.from('organizations').select('*').single()) as Promise<Organization>,
   });
 
-  // Fetched on login and refreshed when the window regains focus (at most every 5 minutes).
+  // Fetched on login and refreshed when Realtime signals a profile change (or after 5 minutes).
   // It only hides UI; the database enforces access regardless.
   const permsQ = useQuery({
     queryKey: ['me', 'permissions', userId],
     enabled: !!userId && !!profileQ.data?.is_active,
     staleTime: 5 * 60_000,
-    refetchOnWindowFocus: true,
     queryFn: () => rpc<PermissionMap>('get_my_permissions'),
   });
 

@@ -210,7 +210,7 @@ export function ChangePasswordPage() {
       )}
       <NewPasswordForm
         onDone={async () => {
-          await qc.invalidateQueries({ queryKey: ['me'] });
+          await qc.invalidateQueries({ queryKey: ['me', 'profile'] });
           navigate('/', { replace: true });
         }}
       />

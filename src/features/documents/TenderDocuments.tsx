@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { FileText, Paperclip, Plus, Trash2, X } from 'lucide-react';
 import { useAuth } from '@/app/auth';
@@ -9,7 +10,8 @@ import { errorMessage } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm';
 import { Dialog } from '@/components/ui/layout';
-import { useInvalidateTender, useTenderDocuments } from '@/features/tenders/api';
+import { tenderKeys, useTenderDocuments } from '@/features/tenders/api';
+import { checklistKeys } from './api';
 import type { Tender, TenderDocument } from '@/types/tender';
 import { DocumentPreviewDialog, fileSize, uploadedVersions } from './DocumentPreview';
 
@@ -149,13 +151,19 @@ export function PendingTenderFiles({ files, onChange }: { files: File[]; onChang
 /** Existing tender: upload more files and remove ones added by mistake. */
 export function TenderDocumentsManager({ tender: t }: { tender: Tender }) {
   const { can } = useAuth();
+  const qc = useQueryClient();
   const docs = useSourceDocuments(t.id);
-  const invalidate = useInvalidateTender();
   const confirm = useConfirm();
   const [busy, setBusy] = React.useState(false);
   const [preview, setPreview] = React.useState<TenderDocument | null>(null);
   const editable = can('documents', 'create') && canEditStage(t, 'documents');
   const canRemove = can('documents', 'delete') && canEditStage(t, 'documents');
+  const refreshDocs = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: tenderKeys.documentsBase(t.id) }),
+      qc.invalidateQueries({ queryKey: checklistKeys.all(t.id) }),
+      qc.invalidateQueries({ queryKey: tenderKeys.lists }),
+    ]);
 
   async function onPick(picked: FileList | null) {
     const files = acceptFiles(picked, []);
@@ -166,7 +174,7 @@ export function TenderDocumentsManager({ tender: t }: { tender: Tender }) {
       if (r.uploaded) toast.success(`${r.uploaded} file(s) uploaded`);
       for (const f of r.failed) toast.error(`${f.name}: ${f.error}`);
     } finally {
-      await invalidate(t.id);
+      await refreshDocs();
       setBusy(false);
     }
   }
@@ -175,7 +183,7 @@ export function TenderDocumentsManager({ tender: t }: { tender: Tender }) {
     if (!(await confirm({ title: 'Remove document?', description: `“${d.title}” will be removed from this tender. Its upload history is kept in the audit log.`, confirmLabel: 'Remove', tone: 'danger' }))) return;
     try {
       await rpc('archive_document', { p_document_id: d.id, p_reason: 'Removed from tender documents' });
-      await invalidate(t.id);
+      await refreshDocs();
       toast.success('Document removed');
     } catch (e) {
       toast.error(errorMessage(e));

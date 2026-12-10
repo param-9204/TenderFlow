@@ -45,7 +45,7 @@ function OrganizationForm({ organization }: { organization: Organization }) {
 
   const save = useAction((v: SettingsValues) => unwrap(supabase.from('organizations').update(v).eq('id', organization.id)), {
     success: 'Settings saved',
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['me', 'org'] }),
   });
 
   return (

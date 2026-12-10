@@ -16,15 +16,24 @@ export function AuditPage() {
   const profiles = useProfiles();
   const [entity, setEntity] = React.useState('');
   const [action, setAction] = React.useState('');
+  const [debouncedFilters, setDebouncedFilters] = React.useState({ entity: '', action: '' });
   const [page, setPage] = React.useState(0);
   const [pageSize, setPageSize] = React.useState(25);
+
+  React.useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedFilters({ entity: entity.trim(), action: action.trim() });
+    }, 300);
+    return () => clearTimeout(t);
+  }, [entity, action]);
+
   const q = useQuery({
-    queryKey: ['audit', entity, action, page, pageSize],
+    queryKey: ['audit', debouncedFilters.entity, debouncedFilters.action, page, pageSize],
     placeholderData: (p) => p,
     queryFn: async () => {
       let query = supabase.from('audit_logs').select('*', { count: 'exact' }).order('created_at', { ascending: false }).range(page * pageSize, page * pageSize + pageSize - 1);
-      if (entity.trim()) query = query.ilike('entity_type', `%${entity.trim()}%`);
-      if (action.trim()) query = query.ilike('action', `%${action.trim()}%`);
+      if (debouncedFilters.entity) query = query.ilike('entity_type', `%${debouncedFilters.entity}%`);
+      if (debouncedFilters.action) query = query.ilike('action', `%${debouncedFilters.action}%`);
       const { data, error, count } = await query;
       if (error) throw error;
       return { rows: data as AuditLog[], total: count ?? 0 };

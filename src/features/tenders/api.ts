@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, unwrap } from '@/lib/supabase';
 import { tenderSearchFilter } from '@/lib/search';
@@ -20,6 +21,7 @@ export const tenderKeys = {
   audit: (id: string | undefined) => ['tender', id, 'audit'] as const,
   assignments: (id: string | undefined) => ['tender', id, 'assignments'] as const,
   deadlines: (id: string | undefined) => ['tender', id, 'deadlines'] as const,
+  documentsBase: (id: string | undefined) => ['tender', id, 'documents'] as const,
   documents: (id: string | undefined, opts: object = {}) => ['tender', id, 'documents', opts] as const,
   comments: (id: string | undefined, entityType?: string, entityId?: string | null) =>
     (entityType ? ['tender', id, 'comments', entityType, entityId ?? null] : ['tender', id, 'comments']) as readonly unknown[],
@@ -162,15 +164,21 @@ export function useDeadlineHistory(tenderId: string | undefined) {
 }
 
 export function useTenderDocuments(tenderId: string | undefined, opts: { category?: string; module?: string } = {}) {
+  const category = opts.category;
+  const moduleKey = opts.module;
+  const select = React.useCallback(
+    (rows: TenderDocument[]) => (category ? rows.filter((d) => d.category === category) : rows),
+    [category],
+  );
   return useQuery({
-    queryKey: tenderKeys.documents(tenderId, opts),
+    queryKey: tenderKeys.documents(tenderId, moduleKey ? { module: moduleKey } : {}),
     enabled: !!tenderId,
+    select,
     queryFn: async () => {
       // Two foreign keys link these tables (version → document, document → current version); name the one to embed,
       // otherwise PostgREST answers 300 Multiple Choices.
       let q = supabase.from('documents').select('*, document_versions!document_versions_document_id_fkey(*)').eq('tender_id', tenderId!).is('archived_at', null);
-      if (opts.category) q = q.eq('category', opts.category);
-      if (opts.module) q = q.eq('module_key', opts.module);
+      if (moduleKey) q = q.eq('module_key', moduleKey);
       const rows = (await unwrap(q.order('created_at', { ascending: false }))) as TenderDocument[];
       for (const d of rows) d.document_versions?.sort((a, b) => b.version_no - a.version_no);
       return rows;
@@ -217,6 +225,5 @@ export function useInvalidateTender() {
       qc.invalidateQueries({ queryKey: tenderKeys.detail(tenderId) }),
       qc.invalidateQueries({ queryKey: tenderKeys.lists }),
       qc.invalidateQueries({ queryKey: ['dashboard'] }),
-      qc.invalidateQueries({ queryKey: ['notifications'] }),
     ]);
 }

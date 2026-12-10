@@ -31,7 +31,8 @@ const PIPELINE: { key: keyof Summary; status: string }[] = [
 export function DashboardPage() {
   const { profile, can } = useAuth();
   const navigate = useNavigate();
-  const profiles = useProfiles();
+  const canReadAudit = can('audit_logs', 'read');
+  const profiles = useProfiles({ enabled: canReadAudit });
   const summary = useQuery({ queryKey: ['dashboard', 'summary'], queryFn: () => rpc<Summary>('dashboard_summary') });
   const upcoming = useQuery({
     queryKey: ['dashboard', 'upcoming'],
@@ -45,7 +46,7 @@ export function DashboardPage() {
   });
   const activity = useQuery({
     queryKey: ['dashboard', 'activity'],
-    enabled: can('audit_logs', 'read'),
+    enabled: canReadAudit,
     queryFn: async () =>
       (await unwrap(supabase.from('audit_logs').select('*').not('tender_id', 'is', null).order('created_at', { ascending: false }).limit(10))) as AuditLog[],
   });

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -22,7 +23,7 @@ import { useProfiles, profileName } from '@/features/users/api';
 import { useInvalidateTender } from '@/features/tenders/api';
 import type { TabProps } from '@/features/tenders/types';
 import {
-  deleteCriterion, saveCriterion, updateCriterion, useFeasibilityCriteria, useFeasibilityDecisions,
+  deleteCriterion, feasibilityKeys, saveCriterion, updateCriterion, useFeasibilityCriteria, useFeasibilityDecisions,
   type CriterionKind, type CriterionStatus, type FeasibilityCriterion, type FeasibilityDecision,
 } from './api';
 
@@ -141,7 +142,8 @@ function DecisionCard({ tender: t, editable }: TabProps & { editable: boolean })
 function CriteriaCard({ tenderId, kind, editable }: { tenderId: string; kind: CriterionKind; editable: boolean }) {
   const { can } = useAuth();
   const confirm = useConfirm();
-  const invalidate = useInvalidateTender();
+  const qc = useQueryClient();
+  const refreshCriteria = () => qc.invalidateQueries({ queryKey: feasibilityKeys.criteria(tenderId) });
   const copy = KIND_COPY[kind];
   // One query for both lists; each card shows its own kind. Rows saved before the kind column existed count as ELIGIBILITY.
   const criteria = useFeasibilityCriteria(tenderId);
@@ -150,7 +152,7 @@ function CriteriaCard({ tenderId, kind, editable }: { tenderId: string; kind: Cr
   const [editing, setEditing] = React.useState<Partial<FeasibilityCriterion> | null>(null);
   const rows = filtered.data ?? [];
   const notFeasible = rows.filter((r) => r.status === 'NOT_FEASIBLE').length;
-  const remove = useAction((id: string) => deleteCriterion(id), { success: 'Criterion deleted', onSuccess: () => invalidate(tenderId) });
+  const remove = useAction((id: string) => deleteCriterion(id), { success: 'Criterion deleted', onSuccess: refreshCriteria });
 
   async function askRemove(c: FeasibilityCriterion) {
     if (!(await confirm({ title: 'Delete criterion?', description: `“${c.title}” will be removed.`, confirmLabel: 'Delete', tone: 'danger' }))) return;
@@ -174,7 +176,7 @@ function CriteriaCard({ tenderId, kind, editable }: { tenderId: string; kind: Cr
             rows={list}
             editable={editable && can('feasibility', 'update')}
             canDelete={editable && can('feasibility', 'delete')}
-            onSaved={() => invalidate(tenderId)}
+            onSaved={refreshCriteria}
             onEdit={setEditing}
             onDelete={askRemove}
             deleting={remove.isPending}
@@ -402,14 +404,14 @@ function CriterionDialog({ tenderId, kind, value: v, editable, sortOrder, onClos
 }) {
   const { can } = useAuth();
   const confirm = useConfirm();
-  const invalidate = useInvalidateTender();
+  const qc = useQueryClient();
   const form = useForm<CriterionValues>({
     resolver: zodResolver(criterionSchema),
     defaultValues: { title: v.title ?? '', description: v.description ?? '', status: v.status ?? 'NOT_FEASIBLE' },
   });
   const { errors } = form.formState;
   const done = async () => {
-    await invalidate(tenderId);
+    await qc.invalidateQueries({ queryKey: feasibilityKeys.criteria(tenderId) });
     onClose();
   };
 

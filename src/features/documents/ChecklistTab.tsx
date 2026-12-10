@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ChevronDown, ChevronRight, Download, Eye, Link2, Plus, Send } from 'lucide-react';
 import { useAuth } from '@/app/auth';
@@ -17,14 +18,14 @@ import { ListButton } from '@/components/ui/popover';
 import { StatusBadge } from '@/components/StatusBadge';
 import type { Tender, TenderDocument } from '@/types/tender';
 import { useProfiles, profileName } from '@/features/users/api';
-import { useInvalidateTender, useTenderDocuments } from '@/features/tenders/api';
+import { tenderKeys, useInvalidateTender, useTenderDocuments } from '@/features/tenders/api';
 import type { TabProps } from '@/features/tenders/types';
 import { UploadButton } from './UploadButton';
 import { GeneralDocumentsCard } from './DocumentsTab';
 import { ChecklistItemDialog } from './ChecklistItemDialog';
 import { ChecklistReviewDialog, NotApplicableDialog, ReopenDialog } from './ChecklistReviewActions';
 import { DocumentPreviewDialog, fileSize, uploadedVersions } from './DocumentPreview';
-import { CHECKLIST_DONE, DOC_CATEGORIES, docCategoryLabel, useChecklist, useChecklistBlockers, type ChecklistItem } from './api';
+import { CHECKLIST_DONE, DOC_CATEGORIES, checklistKeys, docCategoryLabel, useChecklist, type ChecklistItem } from './api';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const REVIEWABLE = ['UPLOADED', 'UNDER_REVIEW', 'REVISION_REQUIRED', 'REJECTED', 'EXPIRED'];
@@ -32,10 +33,10 @@ const REVIEWABLE = ['UPLOADED', 'UNDER_REVIEW', 'REVISION_REQUIRED', 'REJECTED',
 /** Documents & checklist stage: what this tender needs, the files for each item (with versions), then mark as submitted. */
 export function DocumentsStageTab({ tender: t }: TabProps) {
   const { can } = useAuth();
+  const qc = useQueryClient();
   const items = useChecklist(t.id);
-  const blockers = useChecklistBlockers(t.id);
   const docs = useTenderDocuments(t.id, { module: 'documents' });
-  const invalidate = useInvalidateTender();
+  const invalidateTender = useInvalidateTender();
   const navigate = useNavigate();
   const [editing, setEditing] = React.useState<Partial<ChecklistItem> | null>(null);
   const [reviewing, setReviewing] = React.useState<ChecklistItem | null>(null);
@@ -53,15 +54,19 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
   const list = React.useMemo(() => items.data ?? [], [items.data]);
   const pager = useClientPagination(list, 25);
 
-  // The checklist key sits under the tender, so one tender refresh covers items, blockers and documents.
-  const refresh = () => invalidate(t.id);
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: checklistKeys.all(t.id) }),
+      qc.invalidateQueries({ queryKey: tenderKeys.documentsBase(t.id) }),
+      qc.invalidateQueries({ queryKey: ['dashboard'] }),
+    ]);
 
 
   if (items.isLoading) return <LoadingState />;
   if (items.error) return <ErrorState error={items.error} onRetry={() => items.refetch()} />;
   const mandatory = list.filter((i) => i.is_mandatory);
   const done = mandatory.filter((i) => CHECKLIST_DONE.includes(i.status) && !(i.expiry_date && i.expiry_date < today())).length;
-  const blockerCount = blockers.data?.length ?? 0;
+  const blockerCount = mandatory.length - done;
   const pct = mandatory.length ? Math.round((done / mandatory.length) * 100) : 0;
 
   return (
@@ -157,7 +162,7 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
         required={false}
         onConfirm={async (note) => {
           await rpc('submit_tender', { p_tender_id: t.id, p_note: note || null });
-          await refresh();
+          await invalidateTender(t.id);
           toast.success('Tender submitted');
           navigate(`/tenders/${t.id}/submitted`, { replace: true });
         }}

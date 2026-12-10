@@ -1,24 +1,34 @@
+import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, unwrap } from '@/lib/supabase';
 import type { Profile, Team } from '@/types/core';
 import type { OverallStatus } from '@/types/tender';
 
 export const userKeys = {
-  profiles: (opts: { activeOnly?: boolean } = {}) => ['profiles', opts] as const,
   allProfiles: ['profiles'] as const,
   teams: ['teams'] as const,
   userAssignments: ['assignments', 'users'] as const,
   tenderPicks: ['tenders', 'picks'] as const,
 };
 
-export function useProfiles(opts: { activeOnly?: boolean } = {}) {
+const selectActiveProfiles = (rows: Profile[]) => rows.filter((p) => p.is_active);
+const selectAllProfiles = (rows: Profile[]) => rows;
+
+/**
+ * Fetches all organization profiles under one shared cache entry and optionally filters active-only client-side.
+ * This avoids duplicate network calls when a page uses useProfiles() and a child dialog uses activeOnly.
+ */
+export function useProfiles(opts: { activeOnly?: boolean; enabled?: boolean } = {}) {
+  const select = React.useMemo(
+    () => (opts.activeOnly ? selectActiveProfiles : selectAllProfiles),
+    [opts.activeOnly],
+  );
   return useQuery({
-    queryKey: userKeys.profiles(opts),
-    queryFn: async () => {
-      let q = supabase.from('profiles').select('*').order('full_name');
-      if (opts.activeOnly) q = q.eq('is_active', true);
-      return (await unwrap(q)) as Profile[];
-    },
+    queryKey: userKeys.allProfiles,
+    enabled: opts.enabled ?? true,
+    staleTime: 5 * 60_000,
+    select,
+    queryFn: async () => (await unwrap(supabase.from('profiles').select('*').order('full_name'))) as Profile[],
   });
 }
 
@@ -27,6 +37,7 @@ export type TeamWithMembers = Team & { team_members: { user_id: string }[] };
 export function useTeams() {
   return useQuery({
     queryKey: userKeys.teams,
+    staleTime: 2 * 60_000,
     queryFn: async () => (await unwrap(supabase.from('teams').select('*, team_members(user_id)').order('name'))) as TeamWithMembers[],
   });
 }
@@ -37,6 +48,7 @@ export interface TenderPick { id: string; internal_number: string; title: string
 export function useTenderPicks() {
   return useQuery({
     queryKey: userKeys.tenderPicks,
+    staleTime: 2 * 60_000,
     queryFn: async () =>
       (await unwrap(
         supabase.from('tenders').select('id, internal_number, title, overall_status').is('archived_at', null).order('created_at', { ascending: false }).limit(500),

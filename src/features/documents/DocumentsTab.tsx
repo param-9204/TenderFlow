@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, Download, Eye, History } from 'lucide-react';
 import { useAuth } from '@/app/auth';
 import { downloadFile } from '@/lib/fileService';
@@ -13,20 +14,26 @@ import { EmptyState, QueryView } from '@/components/common';
 import { Pagination, useClientPagination } from '@/components/Pagination';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useProfiles, profileName } from '@/features/users/api';
-import { useInvalidateTender, useTenderDocuments } from '@/features/tenders/api';
+import { tenderKeys, useTenderDocuments } from '@/features/tenders/api';
 import type { Tender, TenderDocument } from '@/types/tender';
 import { UploadButton } from './UploadButton';
-import { DOC_CATEGORIES, docCategoryLabel } from './api';
+import { DOC_CATEGORIES, checklistKeys, docCategoryLabel } from './api';
 import { DocumentPreviewDialog, fileSize } from './DocumentPreview';
 
 /** Every file on the tender: source notice, corrigenda, and the files linked to checklist items. */
 export function GeneralDocumentsCard({ tender: t }: { tender: Tender }) {
   const { can } = useAuth();
+  const qc = useQueryClient();
   const docs = useTenderDocuments(t.id, { module: 'documents' });
-  const invalidate = useInvalidateTender();
   const [category, setCategory] = React.useState('TECHNICAL_PROPOSAL');
   const [title, setTitle] = React.useState('');
   const canUpload = can('documents', 'create') && canEditStage(t, 'documents');
+  const refreshDocs = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: tenderKeys.documentsBase(t.id) }),
+      qc.invalidateQueries({ queryKey: checklistKeys.all(t.id) }),
+      qc.invalidateQueries({ queryKey: tenderKeys.lists }),
+    ]);
 
   return (
     <Card>
@@ -43,7 +50,7 @@ export function GeneralDocumentsCard({ tender: t }: { tender: Tender }) {
               options={DOC_CATEGORIES.map((c) => ({ value: c, label: docCategoryLabel(c) }))}
             />
             <Input className="h-8 w-44 text-[13px]" aria-label="Title" maxLength={MAX_LEN.title} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" />
-            <UploadButton target={{ tenderId: t.id, moduleKey: 'documents', category, title }} variant="default" onDone={async () => { setTitle(''); await invalidate(t.id); }} />
+            <UploadButton target={{ tenderId: t.id, moduleKey: 'documents', category, title }} variant="default" onDone={async () => { setTitle(''); await refreshDocs(); }} />
           </div>
         )}
       />
@@ -56,12 +63,18 @@ export function GeneralDocumentsCard({ tender: t }: { tender: Tender }) {
 
 export function DocumentTable({ docs, tenderId, canUpload }: { docs: TenderDocument[]; tenderId: string; canUpload: boolean }) {
   const profiles = useProfiles();
-  const invalidate = useInvalidateTender();
+  const qc = useQueryClient();
   const [expanded, setExpanded] = React.useState<string | null>(null);
   const [preview, setPreview] = React.useState<{ doc: TenderDocument; versionId: string } | null>(null);
   const { page, setPage, pageSize, setPageSize, total, pagedRows } = useClientPagination(docs, 25);
 
   const download = useAction((versionId: string) => downloadFile(versionId));
+  const refreshDocs = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: tenderKeys.documentsBase(tenderId) }),
+      qc.invalidateQueries({ queryKey: checklistKeys.all(tenderId) }),
+      qc.invalidateQueries({ queryKey: tenderKeys.lists }),
+    ]);
 
   return (
     <>
@@ -101,7 +114,7 @@ export function DocumentTable({ docs, tenderId, canUpload }: { docs: TenderDocum
                     <div className="flex justify-end gap-1">
                       {current && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Preview ${d.title}`} onClick={() => setPreview({ doc: d, versionId: current.id })}><Eye className="h-4 w-4" /></Button>}
                       {current && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Download ${d.title}`} disabled={download.isPending} onClick={() => download.mutate(current.id)}><Download className="h-4 w-4" /></Button>}
-                      {canUpload && <UploadButton target={{ documentId: d.id }} label="New version" onDone={() => invalidate(tenderId)} />}
+                      {canUpload && <UploadButton target={{ documentId: d.id }} label="New version" onDone={refreshDocs} />}
                       {versions.length > 1 && (
                         <Button size="sm" variant="ghost" aria-expanded={expanded === d.id} onClick={() => setExpanded(expanded === d.id ? null : d.id)}>
                           <History className="h-4 w-4" /> {expanded === d.id ? 'Hide versions' : `Versions (${versions.length})`}

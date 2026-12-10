@@ -64,7 +64,7 @@ export function TenderListPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { can, isAdmin } = useAuth();
-  const profiles = useProfiles({ activeOnly: true });
+  const profiles = useProfiles({ activeOnly: true, enabled: isAdmin });
   const page = parsePage(params.get('page'));
   const pageSize = parsePageSize(params.get('pageSize'));
   const filters: TenderFilters = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? undefined]));

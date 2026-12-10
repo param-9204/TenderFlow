@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { rpc, supabase, unwrap } from '@/lib/supabase';
+import { supabase, unwrap } from '@/lib/supabase';
 import { humanize } from '@/lib/status';
 
 export interface ChecklistItem {
@@ -27,13 +27,6 @@ export interface ChecklistItem {
   sort_order: number;
 }
 
-export interface ChecklistBlocker {
-  item_id: string;
-  title: string;
-  status: string;
-  problem: string;
-}
-
 export const DOC_CATEGORIES = ['SOURCE', 'COMPANY_PROFILE', 'CASE_STUDY', 'TEAM_CVS', 'CERTIFICATION', 'TECHNICAL_PROPOSAL', 'FINANCIAL_PROPOSAL',
   'TAX', 'PENALTY', 'TERMS_AND_CONDITIONS', 'OTHER'];
 
@@ -57,7 +50,6 @@ export const CHECKLIST_DONE = ['ACCEPTED', 'NOT_APPLICABLE'];
 
 export const checklistKeys = {
   all: (tenderId: string) => ['tender', tenderId, 'checklist'] as const,
-  blockers: (tenderId: string) => ['tender', tenderId, 'checklist', 'blockers'] as const,
 };
 
 export function useChecklist(tenderId: string) {
@@ -65,13 +57,6 @@ export function useChecklist(tenderId: string) {
     queryKey: checklistKeys.all(tenderId),
     queryFn: async () =>
       (await unwrap(supabase.from('tender_checklist_items').select('*').eq('tender_id', tenderId).order('sort_order').order('created_at'))) as ChecklistItem[],
-  });
-}
-
-export function useChecklistBlockers(tenderId: string) {
-  return useQuery({
-    queryKey: checklistKeys.blockers(tenderId),
-    queryFn: () => rpc<ChecklistBlocker[]>('checklist_blockers', { p_tender_id: tenderId }),
   });
 }
 
