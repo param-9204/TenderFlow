@@ -193,6 +193,9 @@ function ChecklistRow({ item: i, tender: t, doc, canEdit, canReview, onOpen, onL
     <tr className={isDone ? 'bg-bg/40' : undefined}>
       <Td className="max-w-sm min-w-60">
         <button className="text-left font-medium hover:underline hover:decoration-accent hover:decoration-2 hover:underline-offset-4" onClick={onOpen}>{i.title}</button>
+        {i.description && (
+          <p className="mt-0.5 line-clamp-2 whitespace-pre-line text-xs text-muted" title={i.description}>{i.description}</p>
+        )}
         <div className="mt-1 flex flex-wrap gap-1">
           {i.is_mandatory ? <Badge tone="neutral" dot={false} className="bg-ink/[.06] text-ink">Mandatory</Badge> : <Badge dot={false}>Optional</Badge>}
           <Badge dot={false}>{docCategoryLabel(i.category)}</Badge>
