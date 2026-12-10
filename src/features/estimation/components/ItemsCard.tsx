@@ -15,17 +15,11 @@ import { useConfirm } from '@/components/ui/confirm';
 import { EmptyState } from '@/components/common';
 import {
   LINE_CATEGORIES, LINE_CATEGORY_LABELS, MAX_CONTRACT_YEARS, deleteEstimateItem, saveEstimateItem,
-  type EstimateItem, type EstimateVersion, type LineCategory,
+  type EstimateItem, type EstimateVersion,
 } from '../api';
-import { ItemsGrid, lineTotals } from './ItemsGrid';
+import { ItemsGrid } from './ItemsGrid';
 
 const DEFAULT_TAX_PCT = '18';
-
-const SECTION: Record<LineCategory, string> = {
-  DEVELOPMENT: 'Cost = total hours × hourly rate, plus overhead. Tax is added per line.',
-  AMC: 'Annual maintenance. Total rate = yearly rate × contract years, plus overhead. Tax is added per line.',
-  OTHER: 'Total = direct amount. No overhead or tax. Year-wise amount is for reference and is not added.',
-};
 
 const pct = zPercent({ allowEmpty: true });
 
@@ -65,8 +59,8 @@ function toForm(i: Partial<EstimateItem>): ItemValues {
 }
 
 /**
- * Estimate lines for one version, in one table per category (Development hours, AMC, Other), editable in place.
- * Amounts are computed by the database; the dialog shows a preview.
+ * Estimate lines for one version in a single table (Development, AMC, Other), editable in place, with the version
+ * totals as its last row. Amounts are computed by the database; the dialog shows a preview.
  */
 export function ItemsCard({ tenderId, version, items, editable, currency, onSaved }: {
   tenderId: string;
@@ -85,39 +79,27 @@ export function ItemsCard({ tenderId, version, items, editable, currency, onSave
     remove.mutate(id);
   }
 
-  const byCategory = (c: LineCategory) => items.filter((i) => (i.line_category ?? 'DEVELOPMENT') === c);
-  const all = lineTotals(items);
   // Older versions may carry a markup; then the summary's tax is on the marked-up price, not the line cost.
   const hasMarkup = !D(version.pricing_pct).isZero();
 
-  // Only categories that have lines get a table.
-  const used = LINE_CATEGORIES.filter((c) => byCategory(c).length > 0);
-
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       <Card>
         <CardHeader
           title="Effort estimate"
-          description="Add a line and choose its category: Development hours, AMC or Other. Each category gets its own table."
+          description="Total cost: Development = total hours × hourly rate; AMC = yearly rate × contract years; Other = direct amount (no overhead or tax). Overhead and tax are added per line."
           actions={editable && (
             <Button size="sm" onClick={() => setEditing({ tax_rate_pct: DEFAULT_TAX_PCT })}>
               <Plus className="h-4 w-4" /> Add item
             </Button>
           )}
         />
-        {items.length === 0 && <EmptyState title="No items yet" />}
-      </Card>
-
-      {used.map((c) => {
-        const rows = byCategory(c);
-        return (
-          <Card key={c}>
-            <CardHeader title={LINE_CATEGORY_LABELS[c]} description={SECTION[c]} />
+        {items.length === 0 ? <EmptyState title="No items yet" /> : (
+          <>
             <ItemsGrid
               tenderId={tenderId}
               versionId={version.id}
-              category={c}
-              items={rows}
+              items={items}
               editable={editable}
               currency={currency}
               onSaved={onSaved}
@@ -125,24 +107,14 @@ export function ItemsCard({ tenderId, version, items, editable, currency, onSave
               onDelete={askRemove}
               deleting={remove.isPending}
             />
-          </Card>
-        );
-      })}
-
-      {items.length > 0 && (
-        <Card>
-          <CardHeader title="All lines" description={hasMarkup ? 'Tax here is on the line cost. This version has a markup, so the pricing summary applies tax to the marked-up price.' : undefined} />
-          <CardBody>
-            <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
-              <Total label="Effort (hours)" value={all.hours.toString()} />
-              <Total label="Direct cost" value={fmtMoney(all.direct.toString(), currency)} />
-              <Total label="Cost (with overhead)" value={fmtMoney(all.cost.toString(), currency)} />
-              <Total label="Tax" value={fmtMoney(all.tax.toString(), currency)} />
-              <Total label="Total amount" value={fmtMoney(all.total.toString(), currency)} strong />
-            </dl>
-          </CardBody>
-        </Card>
-      )}
+            <CardBody className="border-t border-border py-3 text-xs text-muted">
+              {hasMarkup
+                ? 'Tax here is on the line cost. This version has a markup, so the pricing summary applies tax to the marked-up price.'
+                : 'Year-wise amounts on Other lines are for reference and are not added.'}
+            </CardBody>
+          </>
+        )}
+      </Card>
       {editable && items.length > 0 && <p className="text-xs text-muted">Click a value to change it. Enter saves, Esc cancels. Grey columns are calculated. Use the pencil to change a line's category.</p>}
 
       {editing && (
@@ -157,15 +129,6 @@ export function ItemsCard({ tenderId, version, items, editable, currency, onSave
           onSaved={onSaved}
         />
       )}
-    </div>
-  );
-}
-
-function Total({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
-  return (
-    <div className={strong ? 'rounded-md bg-accent-soft px-3 py-2' : 'px-3 py-2'}>
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className={strong ? 'mt-0.5 text-lg font-semibold tabular' : 'mt-0.5 font-medium tabular'}>{value}</dd>
     </div>
   );
 }
@@ -247,20 +210,22 @@ function ItemDialog({ tenderId, version, value, sortOrder, currency, onClose, on
         {category === 'DEVELOPMENT' && <>
           {decimalInput('total_hours', 'Total hours')}
           {decimalInput('hourly_rate', `Hourly rate (${currency})`)}
+          <TotalCost control={form.control} currency={currency} hint="Total hours × hourly rate" />
         </>}
         {category === 'AMC' && <>
           <Field label="Contract (years)" htmlFor="bi-years" hint="Blank counts as 1" error={errors.contract_years?.message}>
             <Input id="bi-years" inputMode="numeric" placeholder="1" aria-invalid={!!errors.contract_years} {...form.register('contract_years')} />
           </Field>
           {decimalInput('yearly_rate', `Yearly rate (${currency})`)}
-          <TotalRate control={form.control} currency={currency} />
+          <TotalCost control={form.control} currency={currency} hint="Yearly rate × contract years" />
         </>}
         {category === 'OTHER' && <>
           {decimalInput('fixed_amount', `Direct amount (${currency})`, 'This is the amount priced')}
           {decimalInput('yearwise_amount', `Year-wise amount (${currency})`, 'For reference; not added')}
         </>}
+        {/* Starts its own row, under the amounts. */}
         {category !== 'OTHER' && <>
-          {decimalInput('overhead_pct', 'Overhead %')}
+          <div className="sm:col-start-1">{decimalInput('overhead_pct', 'Overhead %')}</div>
           {decimalInput('tax_rate_pct', 'Tax rate %')}
         </>}
         <Preview control={form.control} currency={currency} contingencyPct={value.contingency_pct ?? '0'} />
@@ -295,13 +260,13 @@ function previewAmounts(values: Partial<ItemValues>, contingencyPct: string) {
   });
 }
 
-/** AMC: total rate = yearly rate × contract years, shown as a read-only field. */
-function TotalRate({ control, currency }: { control: Control<ItemValues>; currency: string }) {
+/** Development and AMC: total cost before overhead and tax (hours × rate, or yearly rate × years), read-only. */
+function TotalCost({ control, currency, hint }: { control: Control<ItemValues>; currency: string; hint: string }) {
   const values = useWatch({ control });
   const p = previewAmounts(values, '0');
   return (
-    <Field label={`Total rate (${currency})`} htmlFor="bi-total-rate" hint="Yearly rate × contract years">
-      <Input id="bi-total-rate" readOnly disabled value={p ? fmtMoney(p.direct.toString(), currency) : '—'} />
+    <Field label={`Total cost (${currency})`} htmlFor="bi-total-cost" hint={hint}>
+      <Input id="bi-total-cost" readOnly disabled value={p ? fmtMoney(p.direct.toString(), currency) : '—'} />
     </Field>
   );
 }
@@ -324,7 +289,7 @@ function Preview({ control, currency, contingencyPct }: { control: Control<ItemV
   return (
     <dl className={cn('grid grid-cols-2 gap-2 rounded-lg border border-accent/40 bg-accent-soft p-2 sm:col-span-3', dev ? 'sm:grid-cols-5' : other ? 'sm:grid-cols-2' : 'sm:grid-cols-4')} aria-live="polite">
       {dev && tile('Effort', `${p.effortHours.toString()} h`)}
-      {tile(values.line_category === 'AMC' ? 'Total rate' : other ? 'Direct amount' : 'Direct cost', fmtMoney(p.direct.toString(), currency))}
+      {tile(other ? 'Direct amount' : 'Total cost', fmtMoney(p.direct.toString(), currency))}
       {!other && tile('Cost (with overhead)', fmtMoney(p.cost.toString(), currency))}
       {!other && tile('Tax', fmtMoney(p.tax.toString(), currency))}
       {tile('Total amount', fmtMoney(p.total.toString(), currency), true)}

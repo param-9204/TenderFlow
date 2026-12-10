@@ -53,6 +53,8 @@ export interface Tender {
   category: (typeof CATEGORIES)[number];
   categories: (typeof CATEGORIES)[number][];
   third_party_collaboration: boolean;
+  /** Set only when third_party_collaboration is true. */
+  third_party_name: string | null;
   source_type: (typeof SOURCES)[number];
   portal_name: string | null;
   portal_url: string | null;
@@ -95,6 +97,8 @@ export interface TenderListRow {
   category: string;
   categories: string[];
   third_party_collaboration: boolean;
+  /** Set only when third_party_collaboration is true. */
+  third_party_name: string | null;
   /** Tender documents uploaded with the tender (list view). */
   document_count: number;
   created_at: string;

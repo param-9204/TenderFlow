@@ -37,6 +37,7 @@ const schema = z.object({
   buyer_reference: short,
   categories: z.array(z.enum(CATEGORIES)).max(CATEGORIES.length),
   third_party_collaboration: z.enum(['YES', 'NO']),
+  third_party_name: zText(MAX_LEN.title).optional(),
   source_type: z.enum(SOURCES),
   portal_name: short,
   portal_url: zText(MAX_LEN.url).optional().refine((v) => !v || /^https?:\/\/\S+$/i.test(v), 'Must start with http:// or https://'),
@@ -71,7 +72,7 @@ function toForm(t: Tender): FormValues {
   return {
     title: t.title, buyer_name: s(t.buyer_name), buyer_department: s(t.buyer_department), buyer_reference: s(t.buyer_reference),
     categories: t.categories?.length ? t.categories : [t.category],
-    third_party_collaboration: t.third_party_collaboration ? 'YES' : 'NO', source_type: t.source_type, portal_name: s(t.portal_name), portal_url: s(t.portal_url),
+    third_party_collaboration: t.third_party_collaboration ? 'YES' : 'NO', third_party_name: s(t.third_party_name), source_type: t.source_type, portal_name: s(t.portal_name), portal_url: s(t.portal_url),
     state: s(t.state), city: s(t.city), location: s(t.location), publication_date: s(t.publication_date),
     submission_deadline_at: isoToLocalInput(t.submission_deadline_at, t.timezone),
     bid_opening_at: isoToLocalInput(t.bid_opening_at, t.timezone),
@@ -98,6 +99,8 @@ function toPayload(v: FormValues, includeDeadlines: boolean, tz: string) {
   // Nothing ticked: the database records Other.
   out.categories = v.categories.length ? v.categories : ['OTHER'];
   out.third_party_collaboration = v.third_party_collaboration === 'YES';
+  // The name only applies with a third party; the database also clears it when collaboration is no.
+  if (!out.third_party_collaboration) out.third_party_name = null;
   return out;
 }
 
@@ -127,6 +130,7 @@ function TenderForm({ tender }: { tender?: Tender }) {
   });
   const { register, formState: { errors, isDirty, isSubmitting } } = form;
   const watchedTz = useWatch({ control: form.control, name: 'timezone' });
+  const hasThirdParty = useWatch({ control: form.control, name: 'third_party_collaboration' }) === 'YES';
   const fallbackTz = tender?.timezone ?? organization?.timezone ?? 'Asia/Kolkata';
   const timezone = watchedTz?.trim() || fallbackTz;
 
@@ -273,6 +277,11 @@ function TenderForm({ tender }: { tender?: Tender }) {
               options={[{ value: 'NO', label: 'No' }, { value: 'YES', label: 'Yes' }]}
             />
           </Field>
+          {hasThirdParty && (
+            <Field label="Third-party name" htmlFor="third_party_name" hint="Company you are bidding with" error={errors.third_party_name?.message}>
+              <Input id="third_party_name" maxLength={MAX_LEN.title} placeholder="e.g. Acme Systems Pvt Ltd" aria-invalid={!!errors.third_party_name} {...register('third_party_name')} />
+            </Field>
+          )}
           {txt('state', 'State')}
           {txt('city', 'City')}
           {txt('location', 'Work location')}

@@ -54,6 +54,12 @@ export function DeadlineCell({ iso, tz, done }: { iso: string | null; tz: string
   );
 }
 
+/** Third-party collaboration: the partner's name. Shown only when collaboration is yes; older tenders may have no name yet. */
+export function ThirdPartyCell({ name }: { name: string | null }) {
+  if (!name) return <span className="text-xs text-muted">Name not set</span>;
+  return <div className="line-clamp-2 max-w-[14rem] break-words" title={name}>{name}</div>;
+}
+
 export function TenderListPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -134,10 +140,10 @@ export function TenderListPage() {
     },
     {
       id: 'third_party_collaboration',
-      header: 'Third-party collaboration',
+      header: 'Third party',
       sortDescFirst: true,
       // Blank when there is no third-party collaboration.
-      cell: ({ row: { original: r } }) => (r.third_party_collaboration ? <Badge tone="info">Yes</Badge> : null),
+      cell: ({ row: { original: r } }) => (r.third_party_collaboration ? <ThirdPartyCell name={r.third_party_name} /> : null),
     },
     { id: 'overall_status', header: 'Progress', cell: ({ row: { original: r } }) => <StageProgress row={r} /> },
     {
@@ -157,9 +163,10 @@ export function TenderListPage() {
       const csv = toCsv(rows.map((r) => ({
         ...r, overall_status: statusLabel(r.overall_status), categories: categoriesLabel(r.categories, r.category),
         third_party_collaboration: r.third_party_collaboration ? 'Yes' : 'No',
+        third_party_name: r.third_party_collaboration ? (r.third_party_name ?? '') : '',
       })) as unknown as Record<string, unknown>[], [
         { key: 'internal_number', label: 'ID' }, { key: 'title', label: 'Title' }, { key: 'buyer_name', label: 'Buyer' },
-        { key: 'buyer_reference', label: 'Reference' }, { key: 'categories', label: 'Categories' }, { key: 'third_party_collaboration', label: 'Third-party collaboration' }, { key: 'city', label: 'City' },
+        { key: 'buyer_reference', label: 'Reference' }, { key: 'categories', label: 'Categories' }, { key: 'third_party_collaboration', label: 'Third-party collaboration' }, { key: 'third_party_name', label: 'Third party' }, { key: 'city', label: 'City' },
         { key: 'state', label: 'State' }, { key: 'estimated_value', label: 'Estimated value' }, { key: 'currency', label: 'Currency' },
         { key: 'submission_deadline_at', label: 'Submission deadline (UTC)' }, { key: 'overall_status', label: 'Status' },
         { key: 'manager_name', label: 'Owner' }, { key: 'priority', label: 'Priority' }, { key: 'stopped_reason', label: 'Stopped reason' },

@@ -6,12 +6,12 @@ import { rpc, supabase, unwrap } from '@/lib/supabase';
 import { fmtDateTime } from '@/lib/dates';
 import { humanize } from '@/lib/status';
 import { cn } from '@/lib/utils';
-import { Badge, Card, CardHeader, Table, Td, Th } from '@/components/ui/layout';
+import { Card, CardHeader, Table, Td, Th } from '@/components/ui/layout';
 import { EmptyState, PageHeader, QueryView } from '@/components/common';
 import { useProfiles, profileName } from '@/features/users/api';
 import { STAGES, type TenderListRow } from '@/types/tender';
 import type { AuditLog } from '@/types/core';
-import { DeadlineCell } from '@/features/tenders/TenderListPage';
+import { DeadlineCell, ThirdPartyCell } from '@/features/tenders/TenderListPage';
 import { StageProgress } from '@/components/StageProgress';
 import { clickableRow } from '@/lib/clickableRow';
 
@@ -98,7 +98,7 @@ export function DashboardPage() {
           <QueryView query={upcoming} empty={<EmptyState title="No active tenders with a deadline" />}>
             {(rows) => (
               <Table>
-                <thead><tr><Th>Tender</Th><Th>Deadline</Th><Th>Third-party collaboration</Th><Th>Progress</Th></tr></thead>
+                <thead><tr><Th>Tender</Th><Th>Deadline</Th><Th>Third party</Th><Th>Progress</Th></tr></thead>
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.id} {...clickableRow(() => navigate(`/tenders/${r.id}`))}>
@@ -109,7 +109,7 @@ export function DashboardPage() {
                       </Td>
                       <Td><DeadlineCell iso={r.submission_deadline_at} tz={r.timezone} /></Td>
                       {/* Blank when there is no third-party collaboration. */}
-                      <Td>{r.third_party_collaboration && <Badge tone="info">Yes</Badge>}</Td>
+                      <Td>{r.third_party_collaboration && <ThirdPartyCell name={r.third_party_name} />}</Td>
                       <Td><StageProgress row={r} /></Td>
                     </tr>
                   ))}

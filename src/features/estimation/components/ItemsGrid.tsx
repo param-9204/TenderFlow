@@ -7,7 +7,7 @@ import { errorMessage, cn } from '@/lib/utils';
 import { MAX_LEN } from '@/lib/validation';
 import { Button } from '@/components/ui/button';
 import { GridTd, GridTh } from '@/components/ui/grid';
-import { MAX_CONTRACT_YEARS, saveEstimateItem, type EstimateItem, type LineCategory } from '../api';
+import { LINE_CATEGORY_LABELS, MAX_CONTRACT_YEARS, saveEstimateItem, type EstimateItem, type LineCategory } from '../api';
 
 /** Fields that can be edited in the grid. Amounts are computed by the database and stay read-only. */
 type EditableField =
@@ -58,48 +58,68 @@ const rawValue = (i: EstimateItem, field: EditableField) => {
   return field === 'title' || field === 'contract_years' ? String(v) : D(v).toString();
 };
 
-/** Columns per line category. Editable columns name a field; the rest are calculated. */
-type TotalKey = 'hours' | 'direct' | 'overhead' | 'cost' | 'tax' | 'total';
-type Column =
-  | { kind: 'field'; field: EditableField; header: string; align: 'left' | 'right'; render: (i: EstimateItem, currency: string) => React.ReactNode; total?: TotalKey }
-  | { kind: 'calc'; header: string; render: (i: EstimateItem, a: ItemAmounts, currency: string) => React.ReactNode; total?: TotalKey };
-
 const money = (v: string | ItemAmounts['cost'], currency: string, strong = false) => (
   <span className={cn('tabular whitespace-nowrap', strong && 'font-semibold')}>{fmtMoney(String(v), currency)}</span>
 );
 
-const TITLE: Column = {
-  kind: 'field', field: 'title', header: 'Title', align: 'left',
-  render: (i) => <span className={i.title ? 'font-medium' : 'text-muted'}>{i.title ?? 'Untitled item'}</span>,
-};
-const YEARS: Column = {
-  kind: 'field', field: 'contract_years', header: 'Contract (years)', align: 'right',
-  render: (i) => <span className="tabular">{i.contract_years ?? '—'}</span>,
-};
-const HOURS: Column = { kind: 'field', field: 'total_hours', header: 'Total hours', align: 'right', total: 'hours', render: (i) => <span className="tabular">{num(i.total_hours)}</span> };
-const RATE: Column = { kind: 'field', field: 'hourly_rate', header: 'Rate/h', align: 'right', render: (i, c) => money(i.hourly_rate, c) };
-const YEARLY_RATE: Column = { kind: 'field', field: 'yearly_rate', header: 'Yearly rate', align: 'right', render: (i, c) => money(i.yearly_rate ?? '0', c) };
-const YEARWISE: Column = {
-  kind: 'field', field: 'yearwise_amount', header: 'Year-wise amount', align: 'right',
-  render: (i, c) => (i.yearwise_amount === null || i.yearwise_amount === undefined ? <span className="text-muted">—</span> : money(i.yearwise_amount, c)),
-};
-const DIRECT_AMOUNT: Column = { kind: 'field', field: 'fixed_amount', header: 'Direct amount', align: 'right', total: 'direct', render: (i, c) => money(i.fixed_amount, c) };
-const OVERHEAD_PCT: Column = { kind: 'field', field: 'overhead_pct', header: 'Overhead %', align: 'right', render: (i) => <span className="tabular">{num(i.overhead_pct)}</span> };
-const TAX_PCT: Column = { kind: 'field', field: 'tax_rate_pct', header: 'Tax %', align: 'right', render: (i) => <span className="tabular">{num(i.tax_rate_pct)}</span> };
-const DIRECT: Column = { kind: 'calc', header: 'Direct', total: 'direct', render: (i, _a, c) => money(i.direct_amount, c) };
-const TOTAL_RATE: Column = { kind: 'calc', header: 'Total rate', total: 'direct', render: (i, _a, c) => money(i.direct_amount, c) };
-// Contingency is no longer captured; older lines that carry one show it inside overhead.
-const OVERHEAD: Column = { kind: 'calc', header: 'Overhead', total: 'overhead', render: (_i, a, c) => money(a.overhead.plus(a.contingency), c) };
-const COST: Column = { kind: 'calc', header: 'Cost', total: 'cost', render: (_i, a, c) => money(a.cost, c) };
-const TAX: Column = { kind: 'calc', header: 'Tax', total: 'tax', render: (_i, a, c) => money(a.tax, c) };
-const TOTAL: Column = { kind: 'calc', header: 'Total', total: 'total', render: (_i, a, c) => money(a.total, c, true) };
+const unit = (content: React.ReactNode, suffix: string) => (
+  <span className="whitespace-nowrap">{content}<span className="ml-1 text-xs text-muted">{suffix}</span></span>
+);
 
-const COLUMNS: Record<LineCategory, Column[]> = {
-  DEVELOPMENT: [TITLE, HOURS, RATE, DIRECT, OVERHEAD_PCT, OVERHEAD, COST, TAX_PCT, TAX, TOTAL],
-  AMC: [TITLE, YEARS, YEARLY_RATE, TOTAL_RATE, OVERHEAD_PCT, OVERHEAD, COST, TAX_PCT, TAX, TOTAL],
-  // Other: no overhead or tax, so the total is the direct amount.
-  OTHER: [TITLE, DIRECT_AMOUNT, YEARWISE, TOTAL],
-};
+/** Display order of categories in the table; lines keep their own order within a category. */
+const CATEGORY_ORDER: Record<LineCategory, number> = { DEVELOPMENT: 0, AMC: 1, OTHER: 2 };
+const categoryOf = (i: EstimateItem): LineCategory => i.line_category ?? 'DEVELOPMENT';
+
+/**
+ * One cell of a line. Columns are shared by every category; each category fills them from its own fields:
+ *   Hours / years:  Development total hours, AMC contract years.
+ *   Rate:           Development hourly rate, AMC yearly rate, Other year-wise amount (reference only, not added).
+ *   Total cost:     hours × rate, yearly rate × years, or the Other direct amount (editable there).
+ * Other has no overhead or tax, so those cells show a dash.
+ */
+type Cell =
+  | { kind: 'field'; field: EditableField; display: React.ReactNode }
+  | { kind: 'calc'; display: React.ReactNode }
+  | { kind: 'na' };
+
+const HEADERS = ['Hours / years', 'Rate', 'Total cost', 'Overhead %', 'Overhead', 'Cost (with overhead)', 'Tax %', 'Tax', 'Total'] as const;
+
+function lineCells(i: EstimateItem, a: ItemAmounts, currency: string): Cell[] {
+  const c = categoryOf(i);
+  const total: Cell = { kind: 'calc', display: money(a.total, currency, true) };
+  if (c === 'OTHER') {
+    const ref = i.yearwise_amount === null || i.yearwise_amount === undefined
+      ? <span className="text-muted">—</span>
+      : <span title="Year-wise amount: for reference, not added">{unit(money(i.yearwise_amount, currency), '/yr · ref')}</span>;
+    return [
+      { kind: 'na' },
+      { kind: 'field', field: 'yearwise_amount', display: ref },
+      { kind: 'field', field: 'fixed_amount', display: money(i.fixed_amount, currency) },
+      { kind: 'na' }, { kind: 'na' },
+      { kind: 'calc', display: money(a.cost, currency) },
+      { kind: 'na' }, { kind: 'na' },
+      total,
+    ];
+  }
+  const amc = c === 'AMC';
+  const years = i.contract_years ?? 1;
+  return [
+    amc
+      ? { kind: 'field', field: 'contract_years', display: unit(<span className="tabular">{years}</span>, years === 1 ? 'yr' : 'yrs') }
+      : { kind: 'field', field: 'total_hours', display: unit(<span className="tabular">{num(i.total_hours)}</span>, 'h') },
+    amc
+      ? { kind: 'field', field: 'yearly_rate', display: unit(money(i.yearly_rate ?? '0', currency), '/yr') }
+      : { kind: 'field', field: 'hourly_rate', display: unit(money(i.hourly_rate, currency), '/h') },
+    { kind: 'calc', display: money(a.direct, currency) },
+    { kind: 'field', field: 'overhead_pct', display: <span className="tabular">{num(i.overhead_pct)}</span> },
+    // Contingency is no longer captured; older lines that carry one show it inside overhead.
+    { kind: 'calc', display: money(a.overhead.plus(a.contingency), currency) },
+    { kind: 'calc', display: money(a.cost, currency) },
+    { kind: 'field', field: 'tax_rate_pct', display: <span className="tabular">{num(i.tax_rate_pct)}</span> },
+    { kind: 'calc', display: money(a.tax, currency) },
+    total,
+  ];
+}
 
 /** Totals for a set of lines, from the same per-line amounts the rows show. */
 export function lineTotals(items: EstimateItem[]) {
@@ -115,13 +135,13 @@ export function lineTotals(items: EstimateItem[]) {
 }
 
 /**
- * Lines of one category as a grid. Click a value to edit it in place: Enter or leaving the cell saves, Escape cancels.
- * One field is saved at a time, then the version totals are recalculated by the database.
+ * Every line of a version in one grid, ordered Development, AMC, Other, with the version totals in the last row.
+ * Click a value to edit it in place: Enter or leaving the cell saves, Escape cancels. One field is saved at a time,
+ * then the version totals are recalculated by the database.
  */
-export function ItemsGrid({ tenderId, versionId, category, items, editable, currency, onSaved, onEdit, onDelete, deleting }: {
+export function ItemsGrid({ tenderId, versionId, items, editable, currency, onSaved, onEdit, onDelete, deleting }: {
   tenderId: string;
   versionId: string;
-  category: LineCategory;
   items: EstimateItem[];
   editable: boolean;
   currency: string;
@@ -132,7 +152,6 @@ export function ItemsGrid({ tenderId, versionId, category, items, editable, curr
 }) {
   const [active, setActive] = React.useState<{ id: string; field: EditableField } | null>(null);
   const [saving, setSaving] = React.useState<{ id: string; field: EditableField } | null>(null);
-  const columns = COLUMNS[category];
 
   async function commit(item: EstimateItem, field: EditableField, raw: string) {
     setActive(null);
@@ -153,15 +172,22 @@ export function ItemsGrid({ tenderId, versionId, category, items, editable, curr
     }
   }
 
-  const amounts = items.map((i) => itemAmounts(i));
+  const rows = React.useMemo(
+    () => items
+      .map((item, idx) => ({ item, idx }))
+      .sort((x, y) => CATEGORY_ORDER[categoryOf(x.item)] - CATEGORY_ORDER[categoryOf(y.item)] || x.idx - y.idx)
+      .map(({ item }) => ({ item, amounts: itemAmounts(item) })),
+    [items],
+  );
   const totals = lineTotals(items);
+  const hasHours = items.some((i) => categoryOf(i) === 'DEVELOPMENT');
 
-  const cell = (item: EstimateItem, field: EditableField, display: React.ReactNode, align: 'left' | 'right') => {
+  const fieldCell = (item: EstimateItem, field: EditableField, display: React.ReactNode, align: 'left' | 'right', key: string) => {
     const isActive = active?.id === item.id && active.field === field;
     const isSaving = saving?.id === item.id && saving.field === field;
-    if (!editable) return <GridTd key={field} align={align}>{display}</GridTd>;
+    if (!editable) return <GridTd key={key} align={align}>{display}</GridTd>;
     return (
-      <GridTd key={field} align={align} editable active={isActive}>
+      <GridTd key={key} align={align} editable active={isActive}>
         {isActive ? (
           <CellEditor item={item} field={field} align={align} onCommit={(v) => commit(item, field, v)} onCancel={() => setActive(null)} />
         ) : (
@@ -180,23 +206,30 @@ export function ItemsGrid({ tenderId, versionId, category, items, editable, curr
     );
   };
 
+  const foot = (content: React.ReactNode, key: string, className?: string) => <GridTd key={key} className={className}>{content}</GridTd>;
+
   return (
     <div className="overflow-x-auto">
-      <table className={cn("w-full border-collapse text-sm", columns.length > 5 && "min-w-[1000px]")}>
+      <table className="w-full min-w-[1150px] border-collapse text-sm">
         <thead>
           <tr>
-            {columns.map((c) => (
-              <GridTh key={c.header} align={c.kind === 'field' ? c.align : 'right'} className={c.kind === 'field' && c.field === 'title' ? 'w-[20%]' : undefined}>{c.header}</GridTh>
-            ))}
+            <GridTh align="left" className="w-[18%]">Title</GridTh>
+            <GridTh align="left">Category</GridTh>
+            {HEADERS.map((h) => <GridTh key={h}>{h}</GridTh>)}
             {editable && <GridTh className="w-20"><span className="sr-only">Actions</span></GridTh>}
           </tr>
         </thead>
         <tbody>
-          {items.map((i, idx) => (
+          {rows.map(({ item: i, amounts }) => (
             <tr key={i.id} className="group">
-              {columns.map((c) => c.kind === 'field'
-                ? cell(i, c.field, c.render(i, currency), c.align)
-                : <GridTd key={c.header} computed>{c.render(i, amounts[idx], currency)}</GridTd>)}
+              {fieldCell(i, 'title', <span className={i.title ? 'font-medium' : 'text-muted'}>{i.title ?? 'Untitled item'}</span>, 'left', 'title')}
+              <GridTd align="left"><span className="whitespace-nowrap text-muted">{LINE_CATEGORY_LABELS[categoryOf(i)]}</span></GridTd>
+              {lineCells(i, amounts, currency).map((c, idx) => {
+                const key = HEADERS[idx];
+                if (c.kind === 'field') return fieldCell(i, c.field, c.display, 'right', key);
+                if (c.kind === 'calc') return <GridTd key={key} computed>{c.display}</GridTd>;
+                return <GridTd key={key}><span className="text-muted" aria-label="Not applicable">—</span></GridTd>;
+              })}
               {editable && (
                 <GridTd align="right">
                   <div className="flex justify-end gap-0.5 px-1.5">
@@ -214,12 +247,16 @@ export function ItemsGrid({ tenderId, versionId, category, items, editable, curr
         </tbody>
         <tfoot>
           <tr className="bg-bg/70 font-semibold">
-            {columns.map((c, idx) => {
-              if (idx === 0) return <GridTd key={c.header} align="left">Total ({items.length} item{items.length === 1 ? '' : 's'})</GridTd>;
-              if (c.total === 'hours') return <GridTd key={c.header}><span className="tabular">{totals.hours.toString()}</span></GridTd>;
-              if (c.total) return <GridTd key={c.header}>{money(totals[c.total], currency)}</GridTd>;
-              return <GridTd key={c.header} />;
-            })}
+            <GridTd align="left" colSpan={2}>Total ({items.length} item{items.length === 1 ? '' : 's'})</GridTd>
+            {foot(hasHours ? unit(<span className="tabular">{totals.hours.toString()}</span>, 'h') : null, 'hours')}
+            {foot(null, 'rate')}
+            {foot(money(totals.direct, currency), 'direct')}
+            {foot(null, 'overhead-pct')}
+            {foot(money(totals.overhead, currency), 'overhead')}
+            {foot(money(totals.cost, currency), 'cost')}
+            {foot(null, 'tax-pct')}
+            {foot(money(totals.tax, currency), 'tax')}
+            {foot(<span className="text-base">{money(totals.total, currency, true)}</span>, 'total', 'bg-accent-soft')}
             {editable && <GridTd />}
           </tr>
         </tfoot>

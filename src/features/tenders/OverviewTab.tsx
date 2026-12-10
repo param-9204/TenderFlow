@@ -306,6 +306,7 @@ function TenderDetailsCard({ t, owner }: { t: Tender; owner: string | null }) {
           <DetailGroup icon={Globe} title="Source">
             <Detail label={t.categories?.length > 1 ? 'Categories' : 'Category'} value={categoriesLabel(t.categories, t.category)} />
             <Detail label="Third-party collaboration" value={t.third_party_collaboration ? 'Yes' : 'No'} />
+            {t.third_party_collaboration && <Detail label="Third party" value={t.third_party_name} />}
             <Detail label="Source" value={`${humanize(t.source_type)}${t.portal_name ? ` · ${t.portal_name}` : ''}`} />
             <Detail label="Portal" value={t.portal_url ? <PortalLink url={t.portal_url} /> : null} />
             <Detail label="Published" value={t.publication_date ? fmtDate(t.publication_date) : null} />
