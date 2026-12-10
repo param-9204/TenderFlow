@@ -48,6 +48,8 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
   const open = canEditStage(t, 'checklist');
   const canEdit = open && can('checklist', 'update');
   const canReview = open && can('document_reviews', 'update');
+  const canSubmit = canEdit && t.overall_status === 'DOCUMENT_PREPARATION';
+  const early = isBefore(t.overall_status, 'DOCUMENT_PREPARATION');
   const list = React.useMemo(() => items.data ?? [], [items.data]);
   const pager = useClientPagination(list, 25);
 
@@ -64,9 +66,9 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
 
   return (
     <div className="space-y-5">
-      {isBefore(t.overall_status, 'DOCUMENT_PREPARATION') && can('checklist', 'update') && (
+      {early && can('checklist', 'update') && (
         <p className="rounded-md bg-sunken px-4 py-3 text-[13px] text-muted">
-          The checklist opens once feasibility is marked yes and the quotation is final.
+          You can build the checklist and upload documents now. Marking the tender as submitted opens once feasibility is marked yes and the quotation is final.
         </p>
       )}
 
@@ -85,10 +87,11 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
                 : !open ? 'Read only at this stage.'
                 : list.length === 0 ? 'Add the documents this tender asks for.'
                 : blockerCount > 0 ? `${blockerCount} mandatory item(s) still need a document that is accepted, or to be marked not applicable.`
+                : early ? 'Everything mandatory is ready. Submitting opens at the documents stage.'
                 : 'Everything mandatory is ready. Mark the tender as submitted once it is filed on the portal.'}
             </p>
           </div>
-          {canEdit && (
+          {canSubmit && (
             <Button variant="success" size="lg" disabled={blockerCount > 0 || list.length === 0} onClick={() => setSubmitting(true)}>
               <Send className="h-4 w-4" /> Mark as submitted
             </Button>

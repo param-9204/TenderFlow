@@ -22,7 +22,8 @@ const EDIT_WINDOW: Record<EditableStage, readonly OverallStatus[]> = {
   criteria: ACTIVE_STATUSES,
   // The quotation can be built before feasibility is decided.
   estimation: ACTIVE_STATUSES,
-  checklist: ['DOCUMENT_PREPARATION'],
+  // The checklist can be built from the start; submitting still needs document preparation.
+  checklist: ACTIVE_STATUSES,
   documents: ACTIVE_STATUSES,
 };
 

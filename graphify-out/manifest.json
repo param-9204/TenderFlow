@@ -108,9 +108,9 @@
     "semantic_hash": ""
   },
   "src/features/documents/ChecklistTab.tsx": {
-    "mtime": 1796037572.9407363,
-    "seen": 1796037854.8766253,
-    "ast_hash": "ef42b4cc2350c696fb5651d7d27c9da9",
+    "mtime": 1796882643.0547538,
+    "seen": 1796882686.521778,
+    "ast_hash": "f073d03d976c4efeda619d9f8adc5e2a",
     "semantic_hash": ""
   },
   "src/features/documents/DocumentsTab.tsx": {
@@ -258,9 +258,9 @@
     "semantic_hash": ""
   },
   "src/lib/workflow.ts": {
-    "mtime": 1796037217.007784,
-    "seen": 1796037854.882589,
-    "ast_hash": "43379ec573bb99e0c00c1fde374a4518",
+    "mtime": 1796882635.1210463,
+    "seen": 1796882686.531135,
+    "ast_hash": "bb038dd90e1cbc909a12ef6b9e2e5eec",
     "semantic_hash": ""
   },
   "src/main.tsx": {
