@@ -165,7 +165,7 @@ function CriteriaCard({ tenderId, kind, editable }: { tenderId: string; kind: Cr
           ? `${rows.length - notFeasible} feasible · ${notFeasible} not feasible for us`
           : copy.hint}
         actions={editable && can('feasibility', 'create') && (
-          <Button size="sm" onClick={() => setEditing({ status: 'FEASIBLE' })}>Add {copy.noun}</Button>
+          <Button size="sm" onClick={() => setEditing({ status: 'NOT_FEASIBLE' })}>Add {copy.noun}</Button>
         )}
       />
       <QueryView query={filtered} empty={<EmptyState title={copy.empty} />}>
@@ -405,7 +405,7 @@ function CriterionDialog({ tenderId, kind, value: v, editable, sortOrder, onClos
   const invalidate = useInvalidateTender();
   const form = useForm<CriterionValues>({
     resolver: zodResolver(criterionSchema),
-    defaultValues: { title: v.title ?? '', description: v.description ?? '', status: v.status ?? 'FEASIBLE' },
+    defaultValues: { title: v.title ?? '', description: v.description ?? '', status: v.status ?? 'NOT_FEASIBLE' },
   });
   const { errors } = form.formState;
   const done = async () => {
