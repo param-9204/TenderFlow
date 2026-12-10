@@ -19,6 +19,7 @@ import { SubmittedTab } from './SubmittedTab';
 import { FeasibilityTab } from '@/features/feasibility/FeasibilityTab';
 import { EstimationTab } from '@/features/estimation/EstimationTab';
 import { DocumentsStageTab } from '@/features/documents/ChecklistTab';
+import { PenaltyTermsTab } from '@/features/documents/PenaltyTermsTab';
 import { TenderDocumentsStrip } from '@/features/documents/TenderDocuments';
 
 /**
@@ -31,6 +32,7 @@ const TABS: { key: string; label: string; module: ModuleKey; Component: React.Co
   { key: 'feasibility', label: 'Feasibility', module: 'feasibility', Component: FeasibilityTab },
   { key: 'estimation', label: 'Estimation & quotation', module: 'estimation', Component: EstimationTab },
   { key: 'documents', label: 'Documents & checklist', module: 'documents', Component: DocumentsStageTab },
+  { key: 'terms', label: 'Penalty, terms & conditions', module: 'documents', Component: PenaltyTermsTab },
   { key: 'submitted', label: 'Submitted', module: 'tenders', Component: SubmittedTab, when: (t) => t.overall_status === 'SUBMITTED' },
   { key: 'activity', label: 'Activity', module: 'audit_logs', Component: ActivityTab },
 ];

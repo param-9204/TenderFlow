@@ -34,10 +34,10 @@ export function statusLabel(s: string | null | undefined): string {
   return STATUS_LABEL[s] ?? humanize(s);
 }
 
-const SUCCESS = ['COMPLETED', 'ACCEPTED', 'SUBMITTED', 'FEASIBLE', 'UPLOADED', 'FINAL'];
+const SUCCESS = ['COMPLETED', 'ACCEPTED', 'SUBMITTED', 'FEASIBLE', 'UPLOADED', 'FINAL', 'MITIGATED'];
 const DANGER = ['REJECTED', 'FAIL', 'FAILED', 'STOPPED', 'EXPIRED', 'NOT_FEASIBLE', 'CRITICAL'];
 const WARNING = ['WAITING_FOR_INFORMATION', 'REVISION_REQUIRED', 'UNDER_REVIEW', 'NEED_INFO', 'HIGH', 'STALE', 'REQUESTED'];
-const INFO = ['IN_PROGRESS', 'FEASIBILITY_REVIEW', 'ESTIMATION_IN_PROGRESS', 'DOCUMENT_PREPARATION', 'DRAFT'];
+const INFO = ['IN_PROGRESS', 'FEASIBILITY_REVIEW', 'ESTIMATION_IN_PROGRESS', 'DOCUMENT_PREPARATION', 'DRAFT', 'ACKNOWLEDGED'];
 
 export function statusTone(s: string | null | undefined): Tone {
   if (!s) return 'neutral';

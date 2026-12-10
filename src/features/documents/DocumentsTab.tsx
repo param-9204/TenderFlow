@@ -54,7 +54,7 @@ export function GeneralDocumentsCard({ tender: t }: { tender: Tender }) {
   );
 }
 
-function DocumentTable({ docs, tenderId, canUpload }: { docs: TenderDocument[]; tenderId: string; canUpload: boolean }) {
+export function DocumentTable({ docs, tenderId, canUpload }: { docs: TenderDocument[]; tenderId: string; canUpload: boolean }) {
   const profiles = useProfiles();
   const invalidate = useInvalidateTender();
   const [expanded, setExpanded] = React.useState<string | null>(null);
