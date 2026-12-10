@@ -1,30 +1,30 @@
 # Graph Report - Require Manage  (2026-12-10)
 
 ## Corpus Check
-- 147 files · ~172,348 words
+- 147 files · ~172,635 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: .example 2, .mmd 2, (none) 1)
 
 ## Summary
-- 954 nodes · 3611 edges · 37 communities (33 shown, 4 thin omitted)
+- 954 nodes · 3614 edges · 37 communities (33 shown, 4 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 15 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b10435ff`
+- Built from commit: `953bb4f8`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - FeasibilityTab.tsx
-- TenderListPage.tsx
+- ChecklistTab.tsx
 - useAuth
 - OverviewTab.tsx
 - package.json
 - _shared/supabase.ts
 - TenderFlow — Setup Guide
-- eslint.config.js
-- documents/api.ts
+- TenderListPage.tsx
+- TenderWorkspacePage.tsx
 - ItemsCard.tsx
 - compilerOptions
 - TenderFlow_Build_Spec.md
@@ -45,14 +45,14 @@
 - TenderFlow — Architecture (Phase 0)
 - devDependencies
 - CLAUDE.md
-- ItemsCard.tsx
+- StageProgress.tsx
 - TenderFlow
-- ChecklistTab.tsx
+- SubmittedTab.tsx
 - vercel.json
-- common.tsx
+- tender.ts
 - date-picker.tsx
-- vitest
-- confirm.tsx
+- tenders/api.ts
+- status.ts
 
 ## God Nodes (most connected - your core abstractions)
 1. `Button` - 80 edges
@@ -60,10 +60,10 @@
 3. `useAuth()` - 50 edges
 4. `unwrap()` - 50 edges
 5. `Card()` - 49 edges
-6. `react` - 46 edges
+6. `react` - 48 edges
 7. `useProfiles()` - 41 edges
-8. `rpc()` - 41 edges
-9. `useAction()` - 40 edges
+8. `useAction()` - 40 edges
+9. `rpc()` - 39 edges
 10. `CardHeader()` - 38 edges
 
 ## Surprising Connections (you probably didn't know these)
@@ -75,8 +75,8 @@
   TenderFlow_Build_Spec.md → src/lib/fileService.ts
 - `7.1 S3 / MinIO` --references--> `getDownloadUrl()`  [INFERRED]
   TenderFlow_Build_Spec.md → src/lib/fileService.ts
-- `saveTerms()` --calls--> `unwrap()`  [EXTRACTED]
-  src/features/estimation/api.ts → src/lib/supabase.ts
+- `TenderPick` --references--> `OverallStatus`  [EXTRACTED]
+  src/features/users/api.ts → src/types/tender.ts
 
 ## Import Cycles
 - None detected.
@@ -84,24 +84,24 @@
 ## Communities (37 total, 4 thin omitted)
 
 ### Community 0 - "FeasibilityTab.tsx"
-Cohesion: 0.12
-Nodes (28): useConfirm(), FormSelect(), CriterionKind, CriterionStatus, deleteCriterion(), FeasibilityAssessment, FeasibilityCriterion, FeasibilityDecision (+20 more)
+Cohesion: 0.13
+Nodes (25): @tanstack/react-query, GridTd(), GridTh(), CriterionKind, CriterionStatus, deleteCriterion(), FeasibilityAssessment, FeasibilityCriterion (+17 more)
 
-### Community 1 - "TenderListPage.tsx"
-Cohesion: 0.07
-Nodes (87): @tanstack/react-query, EmptyState(), ErrorState(), PageHeader(), QueryView(), DataTable(), DataTableProps, PAGE_SIZE_OPTIONS (+79 more)
+### Community 1 - "ChecklistTab.tsx"
+Cohesion: 0.08
+Nodes (85): EmptyState(), QueryView(), DataTable(), DataTableProps, getPageNumbers(), Pagination(), PaginationProps, useClientPagination() (+77 more)
 
 ### Community 2 - "useAuth"
 Cohesion: 0.07
-Nodes (59): react-router-dom, sonner, AuthContext, AuthProvider(), AuthState, DEACTIVATED_ACCOUNT_MESSAGE, RequireAuth(), RequirePermission() (+51 more)
+Nodes (47): react-router-dom, initials(), NAV, AuthContext, AuthProvider(), AuthState, DEACTIVATED_ACCOUNT_MESSAGE, RequireAuth() (+39 more)
 
 ### Community 3 - "OverviewTab.tsx"
-Cohesion: 0.06
-Nodes (80): AppLayout(), initials(), NAV, LoadingState(), phaseOf(), PILL_CLASS, ProgressBar(), ProgressInput (+72 more)
+Cohesion: 0.07
+Nodes (89): @hookform/resolvers, react-hook-form, zod, AppLayout(), useAuth(), PageHeader(), ReasonDialog(), Button (+81 more)
 
 ### Community 4 - "package.json"
-Cohesion: 0.07
-Nodes (36): dependencies, class-variance-authority@^0.7.1, clsx@^2.1.1, @date-fns/tz@^1.5.0, decimal.js@^10.6.0, lucide-react@^1.81.0, @radix-ui/react-checkbox@^1.4.1, @radix-ui/react-dialog@^1.3.1 (+28 more)
+Cohesion: 0.06
+Nodes (34): dependencies, class-variance-authority@^0.7.1, clsx@^2.1.1, @date-fns/tz@^1.5.0, decimal.js@^10.6.0, @hookform/resolvers@^7.0.9, lucide-react@^1.81.0, @radix-ui/react-checkbox@^1.4.1 (+26 more)
 
 ### Community 5 - "_shared/supabase.ts"
 Cohesion: 0.07
@@ -111,17 +111,17 @@ Nodes (59): Invite, INVITE_ROLES, InviteRole, parse(), redirectTo(), appOrigins,
 Cohesion: 0.09
 Nodes (22): 10.1 Daily reminders, 10.2 Storage cleanup (orphaned uploads), 10. Scheduled jobs, 11. Production deployment (frontend), 12. Checks, 13. Local Supabase (optional, needs Docker), 14. Troubleshooting, 15. Security checklist before go-live (+14 more)
 
-### Community 7 - "eslint.config.js"
-Cohesion: 0.18
-Nodes (10): @eslint/js@^10.0.1, eslint-plugin-react-hooks@^7.1.1, eslint-plugin-react-refresh@^0.5.8, globals@^17.14.0, typescript-eslint@^8.74.0, @eslint/js, eslint-plugin-react-hooks, eslint-plugin-react-refresh (+2 more)
+### Community 7 - "TenderListPage.tsx"
+Cohesion: 0.16
+Nodes (19): PAGE_SIZE_OPTIONS, Attention(), PIPELINE, Summary, TenderDocsCell(), DeadlineCell(), FILTER_KEYS, parsePage() (+11 more)
 
-### Community 8 - "documents/api.ts"
-Cohesion: 0.09
-Nodes (34): @hookform/resolvers@^7.0.9, react-hook-form@^7.92.0, @hookform/resolvers, react-hook-form, zod, FormDatePicker(), CHECKLIST_DONE, ChecklistBlocker (+26 more)
+### Community 8 - "TenderWorkspacePage.tsx"
+Cohesion: 0.22
+Nodes (15): DialogProps, Tabs, TabsContent, TabsList(), TabsTrigger(), tones, TenderDocumentsStrip(), useTender() (+7 more)
 
 ### Community 9 - "ItemsCard.tsx"
-Cohesion: 0.08
-Nodes (56): decimal.js, GridTd(), GridTh(), CostHead, deleteEstimateItem(), EstimateItem, estimateKeys, EstimateVersion (+48 more)
+Cohesion: 0.05
+Nodes (83): decimal.js, CostHead, deleteEstimateItem(), EstimateItem, estimateKeys, EstimateVersion, LINE_CATEGORIES, LINE_CATEGORY_LABELS (+75 more)
 
 ### Community 10 - "compilerOptions"
 Cohesion: 0.11
@@ -152,8 +152,8 @@ Cohesion: 0.20
 Nodes (10): 4. Tender workflow, Stage 1 — Intake, Stage 2 — Feasibility, Stage 3 — Estimation & quotation, Stage 4 — Approval, Stage 5 — Documents & checklist, Stage 6 — Automatic check, Stage 7 — Final review (+2 more)
 
 ### Community 17 - "TenderFormPage.tsx"
-Cohesion: 0.13
-Nodes (21): submit(), FormDateTimePicker(), MultiSelect, remove(), uploadTenderDocuments(), useTender(), openPreview(), DATETIME_FIELDS (+13 more)
+Cohesion: 0.20
+Nodes (11): DATETIME_FIELDS, FormValues, optionalNumber, schema, short, toForm(), toPayload(), isoToLocalInput() (+3 more)
 
 ### Community 18 - "scripts"
 Cohesion: 0.18
@@ -184,36 +184,36 @@ Cohesion: 0.18
 Nodes (11): 10. Defaults assumed (spec section 18), 1. Repository layout, 2. Page map, 3. Data model (ERD summary), 4. Key decisions, 5. Overall status transitions, 6. Stage keys, 7. RLS pattern (+3 more)
 
 ### Community 27 - "devDependencies"
-Cohesion: 0.09
-Nodes (21): devDependencies, eslint@^10.15.0, jsdom@^31.0.1, tailwindcss@^4.3.5, @testing-library/dom@^10.4.2, @testing-library/jest-dom@^8.0.0, @testing-library/react@^16.3.3, @types/node@^26.6.11 (+13 more)
+Cohesion: 0.08
+Nodes (37): devDependencies, eslint@^10.15.0, @eslint/js@^10.0.1, eslint-plugin-react-hooks@^7.1.1, eslint-plugin-react-refresh@^0.5.8, globals@^17.14.0, jsdom@^31.0.1, tailwindcss@^4.3.5 (+29 more)
 
-### Community 29 - "ItemsCard.tsx"
-Cohesion: 0.19
-Nodes (18): Input, Textarea, DECIMAL_FIELDS, ItemDialog(), itemSchema, ItemValues, pct, Preview() (+10 more)
+### Community 29 - "StageProgress.tsx"
+Cohesion: 0.26
+Nodes (15): phaseOf(), PILL_CLASS, ProgressBar(), SEG_CLASS, segmentStates(), SegState, StageIcon(), StagePanel() (+7 more)
 
 ### Community 30 - "TenderFlow"
 Cohesion: 0.18
 Nodes (11): Deploy, Edge Functions, `.env`: React app, Environment files, Folder structure, Run locally, Scripts, Security rules (+3 more)
 
-### Community 31 - "ChecklistTab.tsx"
+### Community 31 - "SubmittedTab.tsx"
 Cohesion: 0.07
-Nodes (97): lucide-react, react, isChunkLoadError(), RouteError(), ReasonDialog(), getPageNumbers(), Pagination(), PaginationProps (+89 more)
+Nodes (63): lucide-react, react, sonner, isChunkLoadError(), RouteError(), ErrorState(), Forbidden(), LoadingState() (+55 more)
 
-### Community 33 - "common.tsx"
-Cohesion: 0.29
-Nodes (5): QueryLike, ReasonDialogProps, isPermissionError(), MAX_LEN, queryClient
+### Community 33 - "tender.ts"
+Cohesion: 0.16
+Nodes (13): ProgressInput, ACTIVE_STATUSES, EDIT_WINDOW, EditableStage, CATEGORIES, CATEGORY_LABELS, DocumentVersion, OVERALL_STATUSES (+5 more)
 
 ### Community 34 - "date-picker.tsx"
 Cohesion: 0.15
-Nodes (17): date-fns@^4.4.0, @radix-ui/react-popover@^1.3.1, react-day-picker@^10.0.2, date-fns, @radix-ui/react-popover, react-day-picker, BaseProps, calendarClasses (+9 more)
+Nodes (18): date-fns@^4.4.0, @radix-ui/react-popover@^1.3.1, react-day-picker@^10.0.2, date-fns, @radix-ui/react-popover, react-day-picker, BaseProps, calendarClasses (+10 more)
 
-### Community 35 - "vitest"
-Cohesion: 0.43
-Nodes (5): vitest@^5.1.2, vitest, sanitizeSearchTerm(), SEARCH_COLUMNS, tenderSearchFilter()
+### Community 35 - "tenders/api.ts"
+Cohesion: 0.16
+Nodes (16): applyFilters(), applySort(), DEFAULT_SORT, fetchTendersForExport(), Filterable, SearchHit, SORT_COLUMN, SORTABLE (+8 more)
 
-### Community 36 - "confirm.tsx"
-Cohesion: 0.40
-Nodes (5): ConfirmContext, ConfirmDialogProps, ConfirmFn, ConfirmOptions, UnsavedChangesGuard()
+### Community 36 - "status.ts"
+Cohesion: 0.25
+Nodes (7): Tone, DANGER, INFO, STATUS_HELP, STATUS_LABEL, SUCCESS, WARNING
 
 ## Knowledge Gaps
 - **4 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
@@ -221,17 +221,17 @@ Nodes (5): ConfirmContext, ConfirmDialogProps, ConfirmFn, ConfirmOptions, Unsave
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `rpc()` connect `ChecklistTab.tsx` to `FeasibilityTab.tsx`, `TenderListPage.tsx`, `useAuth`, `OverviewTab.tsx`, `documents/api.ts`, `ItemsCard.tsx`, `TenderFormPage.tsx`, `TenderFlow — Architecture (Phase 0)`, `TenderFlow`?**
-  _High betweenness centrality (0.144) - this node is a cross-community bridge._
+- **Why does `rpc()` connect `ChecklistTab.tsx` to `FeasibilityTab.tsx`, `useAuth`, `OverviewTab.tsx`, `TenderListPage.tsx`, `ItemsCard.tsx`, `TenderFormPage.tsx`, `TenderFlow — Architecture (Phase 0)`, `TenderFlow`, `SubmittedTab.tsx`?**
+  _High betweenness centrality (0.141) - this node is a cross-community bridge._
 - **Should `FeasibilityTab.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.11693548387096774 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.12698412698412698 - nodes in this community are weakly interconnected._
 - **Why does `TenderFlow — Architecture (Phase 0)` connect `TenderFlow — Architecture (Phase 0)` to `TenderFlow: end-to-end flow`?**
-  _High betweenness centrality (0.094) - this node is a cross-community bridge._
-- **Should `TenderListPage.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.07468259895444361 - nodes in this community are weakly interconnected._
+  _High betweenness centrality (0.091) - this node is a cross-community bridge._
+- **Should `ChecklistTab.tsx` be split into smaller, more focused modules?**
+  _Cohesion score 0.08486842105263158 - nodes in this community are weakly interconnected._
 - **Why does `4. Key decisions` connect `TenderFlow — Architecture (Phase 0)` to `ChecklistTab.tsx`?**
-  _High betweenness centrality (0.093) - this node is a cross-community bridge._
+  _High betweenness centrality (0.091) - this node is a cross-community bridge._
 - **Should `useAuth` be split into smaller, more focused modules?**
-  _Cohesion score 0.06680080482897384 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.07320024198427103 - nodes in this community are weakly interconnected._
 - **Should `OverviewTab.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.056806227645697455 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.07067618076792388 - nodes in this community are weakly interconnected._
