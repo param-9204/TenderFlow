@@ -234,9 +234,9 @@
     "semantic_hash": ""
   },
   "src/lib/status.ts": {
-    "mtime": 1796898713.3722813,
-    "seen": 1796898899.7190075,
-    "ast_hash": "fe6d486d986adebce6c429900a8ce02a",
+    "mtime": 1796989476.748074,
+    "seen": 1796989564.090753,
+    "ast_hash": "c0e5af7cd764600e54a15e4ae453f4ff",
     "semantic_hash": ""
   },
   "src/lib/supabase.ts": {
@@ -414,9 +414,9 @@
     "semantic_hash": ""
   },
   "src/features/feasibility/FeasibilityTab.tsx": {
-    "mtime": 1796986526.048132,
-    "seen": 1796986575.5790627,
-    "ast_hash": "2eb7a14eca86f0416eac80f07b3fa046",
+    "mtime": 1796989588.3944576,
+    "seen": 1796989615.6083992,
+    "ast_hash": "d1dc70a93baa978f9d30b946e09a6a2c",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "src/features/feasibility/api.ts": {
-    "mtime": 1796987888.7390862,
-    "seen": 1796987969.7319906,
-    "ast_hash": "c49346b3fb2aeb0aa8c6c4061c6cc2c1",
+    "mtime": 1796989476.7490716,
+    "seen": 1796989564.080107,
+    "ast_hash": "5e01e75e8bf25332016dc890d671bf1f",
     "semantic_hash": ""
   },
   "src/features/users/InviteUserDialog.tsx": {
@@ -675,6 +675,12 @@
     "mtime": 1796986458.479021,
     "seen": 1796986575.5708702,
     "ast_hash": "a202ae18b98ba034e63654b6173dd273",
+    "semantic_hash": ""
+  },
+  "src/features/feasibility/FeasibilityStatusTag.tsx": {
+    "mtime": 1796989476.8198817,
+    "seen": 1796989564.0800984,
+    "ast_hash": "277e6ddb4479d8f7513f75af04841d58",
     "semantic_hash": ""
   },
   "package-lock.json": {

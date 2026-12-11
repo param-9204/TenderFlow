@@ -26,6 +26,7 @@ const STATUS_LABEL: Record<string, string> = {
   NOT_APPLICABLE: 'Not applicable',
   NEED_INFO: 'Need information',
   NOT_FEASIBLE: 'Not feasible',
+  MAYBE: 'Maybe',
   FINAL: 'Final',
 };
 
@@ -36,7 +37,7 @@ export function statusLabel(s: string | null | undefined): string {
 
 const SUCCESS = ['COMPLETED', 'ACCEPTED', 'SUBMITTED', 'FEASIBLE', 'UPLOADED', 'FINAL', 'MITIGATED'];
 const DANGER = ['REJECTED', 'FAIL', 'FAILED', 'STOPPED', 'EXPIRED', 'NOT_FEASIBLE', 'CRITICAL'];
-const WARNING = ['WAITING_FOR_INFORMATION', 'REVISION_REQUIRED', 'UNDER_REVIEW', 'NEED_INFO', 'HIGH', 'STALE', 'REQUESTED'];
+const WARNING = ['WAITING_FOR_INFORMATION', 'REVISION_REQUIRED', 'UNDER_REVIEW', 'NEED_INFO', 'MAYBE', 'HIGH', 'STALE', 'REQUESTED'];
 const INFO = ['IN_PROGRESS', 'FEASIBILITY_REVIEW', 'ESTIMATION_IN_PROGRESS', 'DOCUMENT_PREPARATION', 'DRAFT', 'ACKNOWLEDGED'];
 
 export function statusTone(s: string | null | undefined): Tone {

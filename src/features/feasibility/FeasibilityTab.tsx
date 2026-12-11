@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { Check, Loader2, Pencil, Trash2, X } from 'lucide-react';
+import { Check, HelpCircle, Loader2, Pencil, Trash2, X } from 'lucide-react';
 import { useAuth } from '@/app/auth';
 import { rpc } from '@/lib/supabase';
 import { fmtDateTime } from '@/lib/dates';
@@ -20,7 +20,7 @@ import { Checkbox } from '@/components/ui/form-controls';
 import { SelectAllCheckbox, SelectionBar, useRowSelection, type RowSelection } from '@/components/BulkSelect';
 import { useConfirm } from '@/components/ui/confirm';
 import { EmptyState, QueryView, ReasonDialog } from '@/components/common';
-import { StatusBadge } from '@/components/StatusBadge';
+import { FeasibilityStatusTag } from './FeasibilityStatusTag';
 import { useProfiles, profileName } from '@/features/users/api';
 import { useInvalidateTender } from '@/features/tenders/api';
 import type { TabProps } from '@/features/tenders/types';
@@ -31,6 +31,7 @@ import {
 
 const CRITERION_STATUS: { value: CriterionStatus; label: string }[] = [
   { value: 'FEASIBLE', label: 'Feasible for us' },
+  { value: 'MAYBE', label: 'Maybe' },
   { value: 'NOT_FEASIBLE', label: 'Not feasible for us' },
 ];
 
@@ -71,11 +72,12 @@ function DecisionCard({ tender: t, editable }: TabProps & { editable: boolean })
 
   const option = (value: FeasibilityDecision, label: string, Icon: typeof Check) => {
     const selected = choice === value;
+    const picked = { FEASIBLE: 'border-go bg-go-soft', MAYBE: 'border-warning bg-warning-soft', NOT_FEASIBLE: 'border-danger bg-danger-soft' }[value];
     return (
       <label
         className={cn(
           'flex cursor-pointer items-center gap-2.5 rounded-md border px-4 py-3 text-sm font-medium transition-colors',
-          selected ? (value === 'FEASIBLE' ? 'border-accent bg-accent-soft' : 'border-danger bg-danger-soft') : 'border-border hover:bg-sunken',
+          selected ? picked : 'border-border hover:bg-sunken',
         )}
       >
         <input type="radio" name="feasible" className="sr-only" checked={selected} onChange={() => setChoice(value)} />
@@ -91,12 +93,12 @@ function DecisionCard({ tender: t, editable }: TabProps & { editable: boolean })
     <Card>
       <CardHeader
         title="Is this tender feasible for us?"
-        description={editable ? 'Yes moves the tender to estimation (or straight to documents if the quotation is already final). No stops the tender.' : undefined}
+        description={editable ? 'Yes moves the tender to estimation (or straight to documents if the quotation is already final). Maybe keeps it in feasibility to decide later. No stops the tender.' : undefined}
       />
       <CardBody className="space-y-4">
         {latest ? (
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            <StatusBadge status={latest.result} />
+            <FeasibilityStatusTag status={latest.result} />
             <span className="text-muted">
               {profileName(profiles.data, latest.decided_by)} · {fmtDateTime(latest.decided_at)}
               {latest.recommendation ? ` · “${latest.recommendation}”` : ''}
@@ -108,9 +110,10 @@ function DecisionCard({ tender: t, editable }: TabProps & { editable: boolean })
 
         {editable && (
           <>
-            <fieldset className="grid gap-2 sm:max-w-md sm:grid-cols-2">
+            <fieldset className="grid gap-2 sm:max-w-2xl sm:grid-cols-3">
               <legend className="sr-only">Feasible for us</legend>
               {option('FEASIBLE', 'Yes, feasible', Check)}
+              {option('MAYBE', 'Maybe', HelpCircle)}
               {option('NOT_FEASIBLE', 'No, not feasible', X)}
             </fieldset>
             <Button disabled={!choice} variant={choice === 'NOT_FEASIBLE' ? 'danger' : 'default'} onClick={() => setConfirming(true)}>
@@ -123,18 +126,20 @@ function DecisionCard({ tender: t, editable }: TabProps & { editable: boolean })
       <ReasonDialog
         open={confirming && !!choice}
         onOpenChange={(o) => !o && setConfirming(false)}
-        title={choice === 'NOT_FEASIBLE' ? 'Not feasible: stop this tender' : 'Feasible: continue with this tender'}
+        title={choice === 'NOT_FEASIBLE' ? 'Not feasible: stop this tender' : choice === 'MAYBE' ? 'Maybe: decide later' : 'Feasible: continue with this tender'}
         description={choice === 'NOT_FEASIBLE'
           ? 'The tender is stopped and can no longer be changed. This cannot be undone.'
-          : 'Feasibility is marked done and the tender moves on.'}
+          : choice === 'MAYBE'
+            ? 'The answer is recorded and the tender stays in feasibility. You can change it to yes or no later.'
+            : 'Feasibility is marked done and the tender moves on.'}
         tone={choice === 'NOT_FEASIBLE' ? 'danger' : 'default'}
-        confirmLabel={choice === 'NOT_FEASIBLE' ? 'Stop tender' : 'Confirm'}
+        confirmLabel={choice === 'NOT_FEASIBLE' ? 'Stop tender' : choice === 'MAYBE' ? 'Save as maybe' : 'Confirm'}
         required={false}
         onConfirm={async (reason) => {
           await rpc('record_feasibility_decision', { p_tender_id: t.id, p_decision: choice, p_reason: reason || null, p_notes: null });
           await invalidate(t.id);
           setChoice(null);
-          toast.success(choice === 'NOT_FEASIBLE' ? 'Tender stopped: not feasible' : 'Marked feasible');
+          toast.success(choice === 'NOT_FEASIBLE' ? 'Tender stopped: not feasible' : choice === 'MAYBE' ? 'Saved as maybe' : 'Marked feasible');
         }}
       />
     </Card>
@@ -154,7 +159,7 @@ function CriteriaCard({ tenderId, kind, editable }: { tenderId: string; kind: Cr
   const filtered = { ...criteria, data: kindRows } as typeof criteria;
   const [editing, setEditing] = React.useState<Partial<FeasibilityCriterion> | null>(null);
   const rows = React.useMemo(() => kindRows ?? [], [kindRows]);
-  const notFeasible = rows.filter((r) => r.status === 'NOT_FEASIBLE').length;
+  const count = (st: CriterionStatus) => rows.filter((r) => r.status === st).length;
   const remove = useAction((id: string) => deleteCriterion(id), { success: 'Criterion deleted', onSuccess: refreshCriteria });
   const canDelete = editable && can('feasibility', 'delete');
   const ids = React.useMemo(() => (canDelete ? rows.map((r) => r.id) : []), [canDelete, rows]);
@@ -200,7 +205,7 @@ function CriteriaCard({ tenderId, kind, editable }: { tenderId: string; kind: Cr
       <CardHeader
         title={copy.title}
         description={rows.length
-          ? `${rows.length - notFeasible} feasible · ${notFeasible} not feasible for us`
+          ? `${count('FEASIBLE')} feasible · ${count('MAYBE')} maybe · ${count('NOT_FEASIBLE')} not feasible for us`
           : copy.hint}
         actions={editable && can('feasibility', 'create') && (
           <Button size="sm" onClick={() => setEditing({ status: 'NOT_FEASIBLE' })}>Add {copy.noun}</Button>
@@ -236,11 +241,12 @@ function CriteriaCard({ tenderId, kind, editable }: { tenderId: string; kind: Cr
 }
 
 /** Fields that can be edited in the grid. */
-type CriterionField = 'title' | 'description' | 'status';
+type CriterionField = 'title' | 'description' | 'status' | 'notes';
 
-const FIELD_LABEL: Record<CriterionField, string> = { title: 'criterion', description: 'description', status: 'feasibility' };
+const FIELD_LABEL: Record<CriterionField, string> = { title: 'criterion', description: 'description', status: 'feasibility', notes: 'notes' };
 
-const criterionRaw = (c: FeasibilityCriterion, field: CriterionField) => (field === 'description' ? c.description ?? '' : c[field]);
+const criterionRaw = (c: FeasibilityCriterion, field: CriterionField) =>
+  field === 'description' ? c.description ?? '' : field === 'notes' ? c.notes ?? '' : c[field];
 
 /** Same rules as the criterion dialog. Returns the value to save, or an error message. */
 function parseCriterion(field: CriterionField, raw: string): { value: string | null } | { error: string } {
@@ -251,14 +257,16 @@ function parseCriterion(field: CriterionField, raw: string): { value: string | n
       return v.length > MAX_LEN.title ? { error: `Criterion: up to ${MAX_LEN.title} characters` } : { value: v };
     case 'description':
       return v.length > MAX_LEN.text ? { error: `Description: up to ${MAX_LEN.text} characters` } : { value: v || null };
+    case 'notes':
+      return v.length > MAX_LEN.text ? { error: `Notes: up to ${MAX_LEN.text} characters` } : { value: v || null };
     case 'status':
-      return CRITERION_STATUS.some((s) => s.value === v) ? { value: v } : { error: 'Choose feasible or not feasible' };
+      return CRITERION_STATUS.some((s) => s.value === v) ? { value: v } : { error: 'Choose feasible, maybe or not feasible' };
   }
 }
 
 /**
  * Criteria as a grid. Click a value to edit it in place: Enter or leaving the cell saves, Escape cancels.
- * In the description, Shift+Enter adds a new line. One field is saved at a time.
+ * In the description and notes, Shift+Enter adds a new line. One field is saved at a time.
  */
 function CriteriaGrid({ rows, selection, editable, canDelete, onSaved, onEdit, onDelete, deleting }: {
   rows: FeasibilityCriterion[];
@@ -320,7 +328,7 @@ function CriteriaGrid({ rows, selection, editable, canDelete, onSaved, onEdit, o
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[760px] border-collapse text-sm">
+      <table className="w-full min-w-[960px] border-collapse text-sm">
         <thead>
           <tr>
             {selection && (
@@ -329,9 +337,10 @@ function CriteriaGrid({ rows, selection, editable, canDelete, onSaved, onEdit, o
               </GridTh>
             )}
             <GridTh className="w-12">#</GridTh>
-            <GridTh align="left" className="w-[30%]">Criterion</GridTh>
+            <GridTh align="left" className="w-[18%] min-w-48">Criterion</GridTh>
             <GridTh align="left">Description</GridTh>
-            <GridTh align="left" className="w-52">Feasible for us</GridTh>
+            <GridTh align="left" className="w-40">Feasible for us</GridTh>
+            <GridTh align="left" className="w-[18%] min-w-44">Notes / comments</GridTh>
             {showActions && <GridTh className="w-20"><span className="sr-only">Actions</span></GridTh>}
           </tr>
         </thead>
@@ -350,7 +359,10 @@ function CriteriaGrid({ rows, selection, editable, canDelete, onSaved, onEdit, o
               {cell(c, 'description', c.description
                 ? <span className="text-[13px] whitespace-pre-wrap text-muted">{c.description}</span>
                 : <span className="text-muted">—</span>)}
-              {cell(c, 'status', <StatusBadge status={c.status} />)}
+              {cell(c, 'status', <FeasibilityStatusTag status={c.status} />)}
+              {cell(c, 'notes', c.notes
+                ? <span className="text-[13px] whitespace-pre-wrap">{c.notes}</span>
+                : <span className="text-muted">—</span>)}
               {showActions && (
                 <GridTd align="right">
                   <div className="flex justify-end gap-0.5 px-1.5">
@@ -371,7 +383,7 @@ function CriteriaGrid({ rows, selection, editable, canDelete, onSaved, onEdit, o
           ))}
         </tbody>
       </table>
-      {editable && <p className="border-t border-border px-4 py-2 text-xs text-muted">Click a value to change it. Enter saves, Shift+Enter adds a line in the description, Esc cancels.</p>}
+      {editable && <p className="border-t border-border px-4 py-2 text-xs text-muted">Click a value to change it. Enter saves, Shift+Enter adds a line in the description or notes, Esc cancels.</p>}
     </div>
   );
 }
@@ -409,11 +421,11 @@ function CriterionCellEditor({ criterion, field, onCommit, onCancel }: {
       </select>
     );
   }
-  if (field === 'description') {
+  if (field === 'description' || field === 'notes') {
     return (
       <textarea
         autoFocus
-        aria-label="Description"
+        aria-label={field === 'notes' ? 'Notes' : 'Description'}
         className="block w-full resize-y bg-surface px-3 py-2.5 text-[13px] focus:outline-none"
         rows={Math.min(8, Math.max(3, value.split('\n').length))}
         maxLength={MAX_LEN.text}
@@ -442,7 +454,8 @@ function CriterionCellEditor({ criterion, field, onCommit, onCancel }: {
 const criterionSchema = z.object({
   title: zName(MAX_LEN.title),
   description: zText(),
-  status: z.enum(['FEASIBLE', 'NOT_FEASIBLE']),
+  status: z.enum(['FEASIBLE', 'NOT_FEASIBLE', 'MAYBE']),
+  notes: zText(),
 });
 type CriterionValues = z.infer<typeof criterionSchema>;
 
@@ -459,7 +472,7 @@ function CriterionDialog({ tenderId, kind, value: v, editable, sortOrder, onClos
   const qc = useQueryClient();
   const form = useForm<CriterionValues>({
     resolver: zodResolver(criterionSchema),
-    defaultValues: { title: v.title ?? '', description: v.description ?? '', status: v.status ?? 'NOT_FEASIBLE' },
+    defaultValues: { title: v.title ?? '', description: v.description ?? '', status: v.status ?? 'NOT_FEASIBLE', notes: v.notes ?? '' },
   });
   const { errors } = form.formState;
   const done = async () => {
@@ -468,7 +481,7 @@ function CriterionDialog({ tenderId, kind, value: v, editable, sortOrder, onClos
   };
 
   const save = useAction(
-    (f: CriterionValues) => saveCriterion(tenderId, v.id, { title: f.title, description: f.description || null, status: f.status }, sortOrder, kind),
+    (f: CriterionValues) => saveCriterion(tenderId, v.id, { title: f.title, description: f.description || null, status: f.status, notes: f.notes || null }, sortOrder, kind),
     { success: 'Criterion saved', onSuccess: done },
   );
   const remove = useAction((id: string) => deleteCriterion(id), { success: 'Criterion deleted', onSuccess: done });
@@ -496,6 +509,9 @@ function CriterionDialog({ tenderId, kind, value: v, editable, sortOrder, onClos
         </Field>
         <Field label="Status" htmlFor="cr-status">
           <FormSelect id="cr-status" disabled={!editable} control={form.control} name="status" options={CRITERION_STATUS} />
+        </Field>
+        <Field label="Notes / comments" htmlFor="cr-notes" error={errors.notes?.message}>
+          <Textarea id="cr-notes" maxLength={MAX_LEN.text} disabled={!editable} placeholder="e.g. Need a CA certificate for FY 2025–26; check with finance" aria-invalid={!!errors.notes} {...form.register('notes')} />
         </Field>
       </div>
     </Dialog>

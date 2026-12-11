@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { deleteRows, supabase, unwrap, updateRow } from '@/lib/supabase';
 
-export type FeasibilityDecision = 'FEASIBLE' | 'NOT_FEASIBLE';
-export type CriterionStatus = 'FEASIBLE' | 'NOT_FEASIBLE';
+export type FeasibilityDecision = 'FEASIBLE' | 'NOT_FEASIBLE' | 'MAYBE';
+export type CriterionStatus = 'FEASIBLE' | 'NOT_FEASIBLE' | 'MAYBE';
 /** ELIGIBILITY = "Tender criteria", SCORE = "Score criteria". */
 export type CriterionKind = 'ELIGIBILITY' | 'SCORE';
 
@@ -23,6 +23,7 @@ export interface FeasibilityCriterion {
   title: string;
   description: string | null;
   status: CriterionStatus;
+  notes: string | null;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -56,7 +57,7 @@ export function useFeasibilityCriteria(tenderId: string) {
 export async function saveCriterion(
   tenderId: string,
   id: string | undefined,
-  payload: { title: string; description: string | null; status: CriterionStatus },
+  payload: { title: string; description: string | null; status: CriterionStatus; notes: string | null },
   sortOrder: number,
   kind: CriterionKind,
 ) {
@@ -67,7 +68,7 @@ export async function saveCriterion(
 /** Saves one or more fields of an existing criterion (inline grid edits). */
 export async function updateCriterion(
   id: string,
-  patch: Partial<Pick<FeasibilityCriterion, 'title' | 'description' | 'status'>>,
+  patch: Partial<Pick<FeasibilityCriterion, 'title' | 'description' | 'status' | 'notes'>>,
 ) {
   await updateRow('feasibility_criteria', id, patch);
 }

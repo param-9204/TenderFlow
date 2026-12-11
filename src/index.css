@@ -26,6 +26,9 @@
   --color-danger-ink: #a3172c;
   --color-danger-soft: #fde8eb;
   --color-coral: #ff6758;
+  /* Feasibility answers only: green = feasible (traffic-light reading next to red / yellow). */
+  --color-go: #1e9e57;
+  --color-go-soft: #e3f5ea;
   --color-info: #161616;
 
   --font-sans: "Cabin", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
