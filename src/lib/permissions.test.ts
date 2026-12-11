@@ -22,30 +22,30 @@ describe('can', () => {
   const editorPerms: PermissionMap = {
     dashboard: ['read'],
     tenders: ['read', 'update'],
-    feasibility: ['read', 'create', 'update'],
-    estimation: ['read', 'create', 'update'],
-    checklist: ['read', 'create', 'update'],
-    documents: ['read', 'create', 'update'],
+    feasibility: ['read', 'create', 'update', 'delete'],
+    estimation: ['read', 'create', 'update', 'delete'],
+    checklist: ['read', 'create', 'update', 'delete'],
+    documents: ['read', 'create', 'update', 'delete'],
     document_reviews: ['read', 'update'],
   };
 
-  it('allows write actions for editor without allowing delete or admin modules', () => {
+  it('allows every tender action for editor except deleting the tender or admin modules', () => {
     expect(can(editorPerms, 'tenders', 'read')).toBe(true);
     expect(can(editorPerms, 'tenders', 'update')).toBe(true);
     expect(can(editorPerms, 'tenders', 'create')).toBe(false);
     expect(can(editorPerms, 'tenders', 'delete')).toBe(false);
 
     expect(can(editorPerms, 'feasibility', 'create')).toBe(true);
-    expect(can(editorPerms, 'feasibility', 'delete')).toBe(false);
+    expect(can(editorPerms, 'feasibility', 'delete')).toBe(true);
 
     expect(can(editorPerms, 'estimation', 'update')).toBe(true);
-    expect(can(editorPerms, 'estimation', 'delete')).toBe(false);
+    expect(can(editorPerms, 'estimation', 'delete')).toBe(true);
 
     expect(can(editorPerms, 'checklist', 'create')).toBe(true);
-    expect(can(editorPerms, 'checklist', 'delete')).toBe(false);
+    expect(can(editorPerms, 'checklist', 'delete')).toBe(true);
 
     expect(can(editorPerms, 'documents', 'create')).toBe(true);
-    expect(can(editorPerms, 'documents', 'delete')).toBe(false);
+    expect(can(editorPerms, 'documents', 'delete')).toBe(true);
 
     expect(can(editorPerms, 'users', 'read')).toBe(false);
     expect(can(editorPerms, 'settings', 'read')).toBe(false);

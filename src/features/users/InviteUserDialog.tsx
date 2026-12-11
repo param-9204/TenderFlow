@@ -67,7 +67,7 @@ export function InviteUserDialog({ onClose }: { onClose: () => void }) {
           <fieldset className="space-y-2">
             <legend className="mb-1 text-[13px] font-medium">Access</legend>
             <AccessOption checked={role === 'MEMBER'} onSelect={() => setRole('MEMBER')} title="Member" text="Sees only the tenders you choose, and only their documents. Cannot change anything." />
-            <AccessOption checked={role === 'EDITOR'} onSelect={() => setRole('EDITOR')} title="Editor" text="Can view and edit only the tenders you choose. Cannot remove or delete anything." />
+            <AccessOption checked={role === 'EDITOR'} onSelect={() => setRole('EDITOR')} title="Editor" text="Full access to only the tenders you choose, including deleting items and files. Cannot delete the tender itself." />
             <AccessOption checked={role === 'ADMIN'} onSelect={() => setRole('ADMIN')} title="Admin" text="Creates and runs every tender, invites users, changes settings." />
           </fieldset>
         </div>

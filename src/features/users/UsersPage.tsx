@@ -38,7 +38,7 @@ export function UsersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Team"
-        description="Admins run every tender. Editors edit only the tenders you add them to (cannot remove). Members only view the tenders you add them to."
+        description="Admins run every tender. Editors can do everything in the tenders you add them to, except delete the tender. Members only view the tenders you add them to."
         actions={can('users', 'create') && <Button onClick={() => setInviteOpen(true)}><UserPlus className="h-4 w-4" /> Invite user</Button>}
       />
       <Card>

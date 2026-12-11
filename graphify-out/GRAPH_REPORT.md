@@ -1,17 +1,17 @@
 # Graph Report - Require Manage  (2026-12-11)
 
 ## Corpus Check
-- 155 files · ~181,115 words
+- 156 files · ~181,479 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: .example 2, .mmd 2, (none) 1)
 
 ## Summary
-- 1031 nodes · 3939 edges · 37 communities (32 shown, 5 thin omitted)
+- 1031 nodes · 3941 edges · 37 communities (32 shown, 5 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 18 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `574925e9`
+- Built from commit: `93348b21`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 

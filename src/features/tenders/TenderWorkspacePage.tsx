@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '@/app/auth';
-import type { ModuleKey } from '@/lib/permissions';
+import { effectiveUserRole, type ModuleKey } from '@/lib/permissions';
 import { deadlineLabel, daysRemaining, fmtDateTime } from '@/lib/dates';
 import { fmtMoney } from '@/lib/money';
 import { isFinal } from '@/lib/workflow';
@@ -28,27 +28,29 @@ import { AllDocumentsTab } from '@/features/documents/DocumentsTab';
  * documents only, so they see Overview, Documents & checklist, All documents and Submitted; Feasibility, Estimation
  * and Activity stay hidden instead of showing empty or error screens.
  */
-const TABS: { key: string; label: string; module: ModuleKey; Component: React.ComponentType<TabProps>; when?: (t: Tender) => boolean }[] = [
+const TABS: { key: string; label: string; module: ModuleKey; Component: React.ComponentType<TabProps>; when?: (t: Tender) => boolean; editors?: boolean }[] = [
   { key: 'overview', label: 'Overview', module: 'tenders', Component: OverviewTab },
   { key: 'feasibility', label: 'Feasibility', module: 'feasibility', Component: FeasibilityTab },
   { key: 'estimation', label: 'Estimation & quotation', module: 'estimation', Component: EstimationTab },
   { key: 'documents', label: 'Documents & checklist', module: 'documents', Component: DocumentsStageTab },
   { key: 'terms', label: 'Penalty, terms & conditions', module: 'documents', Component: PenaltyTermsTab },
   { key: 'submitted', label: 'Submitted', module: 'tenders', Component: SubmittedTab, when: (t) => t.overall_status === 'SUBMITTED' },
-  { key: 'activity', label: 'Activity', module: 'audit_logs', Component: ActivityTab },
+  { key: 'activity', label: 'Activity', module: 'audit_logs', Component: ActivityTab, editors: true },
   { key: 'files', label: 'All documents', module: 'documents', Component: AllDocumentsTab },
 ];
 
 export function TenderWorkspacePage() {
   const { id, tab = 'overview' } = useParams();
   const navigate = useNavigate();
-  const { can } = useAuth();
+  const { can, profile } = useAuth();
+  // Editors don't hold the org-wide audit log, but the database shows them this tender's activity.
+  const isEditor = effectiveUserRole(profile) === 'EDITOR';
   const tender = useTender(id);
 
   if (tender.isLoading) return <LoadingState rows={8} />;
   if (tender.error || !tender.data) return <ErrorState error={tender.error ?? 'Tender not found'} onRetry={() => tender.refetch()} />;
   const t = tender.data;
-  const visible = TABS.filter((x) => can(x.module, 'read') && (!x.when || x.when(t)));
+  const visible = TABS.filter((x) => (can(x.module, 'read') || (x.editors && isEditor)) && (!x.when || x.when(t)));
   const canOpen = (key: string) => visible.some((x) => x.key === key);
   const active = visible.find((x) => x.key === tab) ?? visible[0];
   const days = daysRemaining(t.submission_deadline_at, t.timezone);

@@ -12,7 +12,12 @@ export function errorMessage(e: unknown): string {
   if (!e) return 'Unknown error';
   if (typeof e === 'string') return e;
   if (typeof e === 'object' && 'message' in e && typeof (e as { message: unknown }).message === 'string') {
-    return (e as { message: string }).message;
+    const message = (e as { message: string }).message;
+    // The browser's own text when a request never got an answer (offline, VPN/firewall, blocked by an extension, server unreachable).
+    if (/failed to fetch|networkerror|load failed|network request failed/i.test(message)) {
+      return 'Could not reach the server, so nothing was saved. Check your connection and try again.';
+    }
+    return message;
   }
   return 'Unexpected error';
 }

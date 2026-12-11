@@ -5,7 +5,8 @@ export type Action = 'read' | 'create' | 'update' | 'delete';
 /**
  * Modules the database checks:
  * - Admins hold every action across all tenders.
- * - Editors hold read/create/update (no delete/remove) on tenders they are added to.
+ * - Editors hold every tender-level action on tenders they are added to, except deleting/archiving the tender
+ *   (tenders:delete) and creating tenders. No users, settings or org-wide audit log.
  * - Members hold read on tenders, checklist, documents and dashboard for the tenders they are added to.
  */
 export type ModuleKey =

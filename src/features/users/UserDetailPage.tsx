@@ -17,7 +17,7 @@ import { TenderPicker } from './TenderPicker';
 
 const ROLE_OPTIONS: { value: UserRole; title: string; text: string }[] = [
   { value: 'MEMBER', title: 'Member', text: 'Only views the tenders they are added to.' },
-  { value: 'EDITOR', title: 'Editor', text: 'Can view and edit only the tenders they are added to. Cannot remove or delete.' },
+  { value: 'EDITOR', title: 'Editor', text: 'Full access to only the tenders they are added to, including deleting items and files. Cannot delete the tender itself.' },
   { value: 'ADMIN', title: 'Admin', text: 'Sees and manages every tender, users and settings.' },
 ];
 
@@ -79,7 +79,7 @@ export function UserDetailPage() {
               {userRole === 'ADMIN' ? (
                 <Badge tone="info">Admin</Badge>
               ) : userRole === 'EDITOR' ? (
-                <Badge tone="warning">Editor · selected bids (no remove)</Badge>
+                <Badge tone="warning">Editor · selected bids</Badge>
               ) : (
                 'Member · view only'
               )}
@@ -97,7 +97,7 @@ export function UserDetailPage() {
           <CardHeader
             title={userRole === 'EDITOR' ? 'Tenders this editor can edit' : 'Tenders this member can see'}
             description={userRole === 'EDITOR'
-              ? 'They can view and edit these tenders (without removing or deleting). Team access is managed under Teams.'
+              ? 'They can do everything in these tenders except delete or archive the tender, or change who has access. Team access is managed under Teams.'
               : "They can view each tender's summary, checklist and documents. Team access is managed under Teams."}
             actions={canEdit && dirty && <Button size="sm" loading={saveTenders.isPending} onClick={() => saveTenders.mutate(selected)}>Save</Button>}
           />

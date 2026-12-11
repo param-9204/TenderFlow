@@ -17,7 +17,7 @@ export interface Profile {
   full_name: string;
   phone: string | null;
   is_active: boolean;
-  /** Role determines access: ADMIN (all bids), EDITOR (write without delete on selected bids), MEMBER (read-only on selected bids). */
+  /** Role determines access: ADMIN (all bids), EDITOR (everything on selected bids except deleting the tender), MEMBER (read-only on selected bids). */
   role: UserRole;
   /** Admins do everything. Kept in sync with role === 'ADMIN'. */
   is_admin: boolean;
