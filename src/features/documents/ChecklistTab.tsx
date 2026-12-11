@@ -13,7 +13,9 @@ import { useAction } from '@/lib/useAction';
 import { statusLabel } from '@/lib/status';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/form-controls';
+import { Checkbox } from '@/components/ui/form-controls';
 import { useConfirm } from '@/components/ui/confirm';
+import { SelectAllCheckbox, SelectionBar, useRowSelection, type RowSelection } from '@/components/BulkSelect';
 import { Badge, Card, CardHeader, Dialog, Table, Td, Th } from '@/components/ui/layout';
 import { EmptyState, ErrorState, LoadingState, ReasonDialog } from '@/components/common';
 import { Pagination, useClientPagination } from '@/components/Pagination';
@@ -28,7 +30,7 @@ import { ChecklistItemDialog } from './ChecklistItemDialog';
 import { DeleteVersionButton, useDeleteVersions, type VersionDeletion } from './DeleteVersions';
 import { ChecklistReviewDialog, NotApplicableDialog, ReopenDialog } from './ChecklistReviewActions';
 import { DocumentPreviewDialog, fileSize, openDocument, uploadedVersions } from './DocumentPreview';
-import { CHECKLIST_DONE, DOC_CATEGORIES, checklistKeys, docCategoryLabel, useChecklist, type ChecklistItem } from './api';
+import { CHECKLIST_DONE, DOC_CATEGORIES, checklistKeys, deleteChecklistItems, docCategoryLabel, useChecklist, type ChecklistItem } from './api';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const REVIEWABLE = ['UPLOADED', 'UNDER_REVIEW', 'REVISION_REQUIRED', 'REJECTED', 'EXPIRED'];
@@ -88,6 +90,44 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
     });
   }, [list, search, numbers, docs.data, profiles.data]);
   const pager = useClientPagination(filtered, 25);
+  // Bulk delete: the database refuses accepted / N/A items and locked tenders, so only offer the rest.
+  const canDelete = canEdit && can('checklist', 'delete');
+  const deletableIds = React.useMemo(
+    () => (canDelete ? list.filter((i) => !CHECKLIST_DONE.includes(i.status)).map((i) => i.id) : []),
+    [canDelete, list],
+  );
+  const selection = useRowSelection(deletableIds);
+  const confirm = useConfirm();
+  const removeMany = useAction(async (ids: string[]) => {
+    const deleted = await deleteChecklistItems(ids);
+    if (deleted < ids.length) toast.warning(`${ids.length - deleted} item(s) could not be deleted (no permission or already removed)`);
+    return deleted;
+  }, {
+    onSuccess: async (deleted) => {
+      selection.clear();
+      if (deleted) toast.success(deleted === 1 ? '1 checklist item deleted' : `${deleted} checklist items deleted`);
+      await refresh();
+    },
+  });
+  async function askRemoveMany() {
+    const ids = selection.selected;
+    const chosen = list.filter((i) => ids.includes(i.id));
+    const linked = chosen.filter((i) => i.document_id).length;
+    const ok = await confirm({
+      title: ids.length === 1 ? 'Delete 1 checklist item?' : `Delete ${ids.length} checklist items?`,
+      description: (
+        <>
+          <ul className="max-h-48 list-disc space-y-0.5 overflow-y-auto pl-5 text-muted">
+            {chosen.map((i) => <li key={i.id}>#{numbers.get(i.id)} {i.title}</li>)}
+          </ul>
+          {linked > 0 && <p className="mt-2">Uploaded files stay in All documents; only the checklist items are removed.</p>}
+        </>
+      ),
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    });
+    if (ok) removeMany.mutate(ids);
+  }
   const onSearch = (value: string) => {
     setSearch(value);
     pager.setPage(0);
@@ -181,8 +221,13 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
           <EmptyState title="No matching items" description="Try a different word, or clear the search." action={<Button size="sm" variant="outline" onClick={() => onSearch('')}>Clear search</Button>} />
         ) : (
           <>
+            <SelectionBar count={selection.count} noun={['item', 'items']} busy={removeMany.isPending} onClear={selection.clear} onDelete={askRemoveMany} />
             <Table>
-              <thead><tr><Th className="w-10 pr-0">#</Th><Th>Item</Th><Th>Status</Th><Th>Document</Th><Th>Owner · due</Th><Th className="text-right">Actions</Th></tr></thead>
+              <thead><tr>{canDelete && (
+                <Th className="w-8 pr-0">
+                  <SelectAllCheckbox selection={selection} ids={pager.pagedRows.filter((i) => deletableIds.includes(i.id)).map((i) => i.id)} label="Select all deletable items on this page" />
+                </Th>
+              )}<Th className="w-10 pr-0">#</Th><Th>Item</Th><Th>Status</Th><Th>Document</Th><Th>Owner · due</Th><Th className="text-right">Actions</Th></tr></thead>
               <tbody>
                 {pager.pagedRows.map((i, idx) => (
                   <ChecklistRow
@@ -191,6 +236,7 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
                     item={i}
                     tender={t}
                     doc={docs.data?.find((d) => d.id === i.document_id)}
+                    selection={canDelete ? selection : undefined}
                     sharedWith={i.document_id ? (itemsByDoc.get(i.document_id) ?? []).filter((n) => n !== numbers.get(i.id)) : []}
                     canEdit={canEdit}
                     canReview={canReview}
@@ -238,12 +284,14 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
   );
 }
 
-function ChecklistRow({ number, item: i, tender: t, doc, sharedWith, canEdit, canReview, onOpen, onLink, onReview, onNotApplicable, onReopen, onUploaded, deletion, onPreview }: {
+function ChecklistRow({ number, item: i, tender: t, doc, selection, sharedWith, canEdit, canReview, onOpen, onLink, onReview, onNotApplicable, onReopen, onUploaded, deletion, onPreview }: {
   /** 1-based position in the whole checklist (not just the current page). */
   number: number;
   item: ChecklistItem;
   tender: Tender;
   doc: TenderDocument | undefined;
+  /** Present when items can be selected for bulk delete. */
+  selection?: RowSelection;
   /** Numbers of other checklist items linked to the same document. */
   sharedWith: number[];
   canEdit: boolean;
@@ -284,7 +332,19 @@ function ChecklistRow({ number, item: i, tender: t, doc, sharedWith, canEdit, ca
 
   return (
     <>
-    <tr className={isDone ? 'bg-bg/40' : undefined}>
+    <tr className={selection?.isSelected(i.id) ? 'bg-accent-soft/60' : isDone ? 'bg-bg/40' : undefined}>
+      {selection && (
+        <Td className="w-8 pr-0 align-top">
+          <Checkbox
+            className="mt-0.5"
+            checked={selection.isSelected(i.id)}
+            disabled={isDone}
+            title={isDone ? 'Reopen this item to delete it' : undefined}
+            aria-label={isDone ? `${i.title} is ${statusLabel(i.status).toLowerCase()}; reopen it to delete` : `Select ${i.title}`}
+            onCheckedChange={(v) => selection.toggle(i.id, v === true)}
+          />
+        </Td>
+      )}
       <Td className="w-10 pr-0 align-top font-medium text-muted tabular">{number}</Td>
       <Td className="max-w-sm min-w-60">
         <button className="text-left font-medium hover:underline hover:decoration-accent hover:decoration-2 hover:underline-offset-4" onClick={onOpen}>{i.title}</button>
@@ -377,6 +437,7 @@ function ChecklistRow({ number, item: i, tender: t, doc, sharedWith, canEdit, ca
     </tr>
     {showVersions && doc && versions.map((v) => (
       <tr key={v.id} className="bg-bg/60">
+        {selection && <Td />}
         <Td />
         <Td className="pl-8 text-xs" colSpan={2}>
           <span className="font-medium tabular">v{v.version_no}</span> · {v.original_filename} · {fileSize(v.size_bytes)}

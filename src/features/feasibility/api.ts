@@ -75,3 +75,13 @@ export async function updateCriterion(
 export async function deleteCriterion(id: string) {
   await unwrap(supabase.from('feasibility_criteria').delete().eq('id', id));
 }
+
+/**
+ * Deletes several rows in one statement: if the database refuses any of them, none is deleted.
+ * Returns how many were deleted; rows the user may not delete are skipped by row-level security.
+ */
+export async function deleteCriteria(ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const rows = await unwrap(supabase.from('feasibility_criteria').delete().in('id', ids).select('id'));
+  return (rows as { id: string }[] | null)?.length ?? 0;
+}

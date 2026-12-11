@@ -16,6 +16,8 @@ import { Button } from '@/components/ui/button';
 import { Field, FormSelect, Input, Textarea } from '@/components/ui/form-controls';
 import { Card, CardBody, CardHeader, Dialog } from '@/components/ui/layout';
 import { GridTd, GridTh } from '@/components/ui/grid';
+import { Checkbox } from '@/components/ui/form-controls';
+import { SelectAllCheckbox, SelectionBar, useRowSelection, type RowSelection } from '@/components/BulkSelect';
 import { useConfirm } from '@/components/ui/confirm';
 import { EmptyState, QueryView, ReasonDialog } from '@/components/common';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -23,7 +25,7 @@ import { useProfiles, profileName } from '@/features/users/api';
 import { useInvalidateTender } from '@/features/tenders/api';
 import type { TabProps } from '@/features/tenders/types';
 import {
-  deleteCriterion, feasibilityKeys, saveCriterion, updateCriterion, useFeasibilityCriteria, useFeasibilityDecisions,
+  deleteCriteria, deleteCriterion, feasibilityKeys, saveCriterion, updateCriterion, useFeasibilityCriteria, useFeasibilityDecisions,
   type CriterionKind, type CriterionStatus, type FeasibilityCriterion, type FeasibilityDecision,
 } from './api';
 
@@ -148,11 +150,45 @@ function CriteriaCard({ tenderId, kind, editable }: { tenderId: string; kind: Cr
   // One query for both lists; each card shows its own kind. Rows saved before the kind column existed count as ELIGIBILITY.
   const criteria = useFeasibilityCriteria(tenderId);
   const ofKind = React.useCallback((list: FeasibilityCriterion[]) => list.filter((c) => (c.kind ?? 'ELIGIBILITY') === kind), [kind]);
-  const filtered = { ...criteria, data: criteria.data ? ofKind(criteria.data) : undefined } as typeof criteria;
+  const kindRows = React.useMemo(() => (criteria.data ? ofKind(criteria.data) : undefined), [criteria.data, ofKind]);
+  const filtered = { ...criteria, data: kindRows } as typeof criteria;
   const [editing, setEditing] = React.useState<Partial<FeasibilityCriterion> | null>(null);
-  const rows = filtered.data ?? [];
+  const rows = React.useMemo(() => kindRows ?? [], [kindRows]);
   const notFeasible = rows.filter((r) => r.status === 'NOT_FEASIBLE').length;
   const remove = useAction((id: string) => deleteCriterion(id), { success: 'Criterion deleted', onSuccess: refreshCriteria });
+  const canDelete = editable && can('feasibility', 'delete');
+  const ids = React.useMemo(() => (canDelete ? rows.map((r) => r.id) : []), [canDelete, rows]);
+  const selection = useRowSelection(ids);
+  const removeMany = useAction(async (list: string[]) => {
+    const deleted = await deleteCriteria(list);
+    if (deleted < list.length) toast.warning(`${list.length - deleted} could not be deleted (no permission or already removed)`);
+    return deleted;
+  }, {
+    onSuccess: async (deleted) => {
+      selection.clear();
+      if (deleted) toast.success(deleted === 1 ? '1 criterion deleted' : `${deleted} criteria deleted`);
+      await refreshCriteria();
+    },
+  });
+
+  async function askRemoveMany() {
+    const list = selection.selected;
+    const titles = rows.filter((r) => list.includes(r.id)).map((r) => r.title);
+    const ok = await confirm({
+      title: list.length === 1 ? 'Delete 1 criterion?' : `Delete ${list.length} criteria?`,
+      description: (
+        <>
+          <p>These will be removed from {copy.title.toLowerCase()}:</p>
+          <ul className="mt-2 max-h-48 list-disc space-y-0.5 overflow-y-auto pl-5 text-muted">
+            {titles.map((title, n) => <li key={n}>{title}</li>)}
+          </ul>
+        </>
+      ),
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    });
+    if (ok) removeMany.mutate(list);
+  }
 
   async function askRemove(c: FeasibilityCriterion) {
     if (!(await confirm({ title: 'Delete criterion?', description: `“${c.title}” will be removed.`, confirmLabel: 'Delete', tone: 'danger' }))) return;
@@ -170,16 +206,18 @@ function CriteriaCard({ tenderId, kind, editable }: { tenderId: string; kind: Cr
           <Button size="sm" onClick={() => setEditing({ status: 'NOT_FEASIBLE' })}>Add {copy.noun}</Button>
         )}
       />
+      <SelectionBar count={selection.count} noun={['criterion', 'criteria']} busy={removeMany.isPending} onClear={selection.clear} onDelete={askRemoveMany} />
       <QueryView query={filtered} empty={<EmptyState title={copy.empty} />}>
         {(list) => (
           <CriteriaGrid
             rows={list}
+            selection={canDelete ? selection : undefined}
             editable={editable && can('feasibility', 'update')}
-            canDelete={editable && can('feasibility', 'delete')}
+            canDelete={canDelete}
             onSaved={refreshCriteria}
             onEdit={setEditing}
             onDelete={askRemove}
-            deleting={remove.isPending}
+            deleting={remove.isPending || removeMany.isPending}
           />
         )}
       </QueryView>
@@ -222,8 +260,10 @@ function parseCriterion(field: CriterionField, raw: string): { value: string | n
  * Criteria as a grid. Click a value to edit it in place: Enter or leaving the cell saves, Escape cancels.
  * In the description, Shift+Enter adds a new line. One field is saved at a time.
  */
-function CriteriaGrid({ rows, editable, canDelete, onSaved, onEdit, onDelete, deleting }: {
+function CriteriaGrid({ rows, selection, editable, canDelete, onSaved, onEdit, onDelete, deleting }: {
   rows: FeasibilityCriterion[];
+  /** Present when rows can be selected for bulk delete. */
+  selection?: RowSelection;
   editable: boolean;
   canDelete: boolean;
   onSaved: () => unknown;
@@ -283,6 +323,11 @@ function CriteriaGrid({ rows, editable, canDelete, onSaved, onEdit, onDelete, de
       <table className="w-full min-w-[760px] border-collapse text-sm">
         <thead>
           <tr>
+            {selection && (
+              <GridTh className="w-10">
+                <span className="flex justify-center"><SelectAllCheckbox selection={selection} ids={rows.map((r) => r.id)} label="Select all criteria" /></span>
+              </GridTh>
+            )}
             <GridTh className="w-12">#</GridTh>
             <GridTh align="left" className="w-[30%]">Criterion</GridTh>
             <GridTh align="left">Description</GridTh>
@@ -292,7 +337,14 @@ function CriteriaGrid({ rows, editable, canDelete, onSaved, onEdit, onDelete, de
         </thead>
         <tbody>
           {rows.map((c, idx) => (
-            <tr key={c.id}>
+            <tr key={c.id} className={selection?.isSelected(c.id) ? 'bg-accent-soft/60' : undefined}>
+              {selection && (
+                <GridTd>
+                  <span className="flex justify-center">
+                    <Checkbox checked={selection.isSelected(c.id)} onCheckedChange={(v) => selection.toggle(c.id, v === true)} aria-label={`Select ${c.title}`} />
+                  </span>
+                </GridTd>
+              )}
               <GridTd computed><span className="tabular">{idx + 1}</span></GridTd>
               {cell(c, 'title', <span className="font-medium">{c.title}</span>)}
               {cell(c, 'description', c.description

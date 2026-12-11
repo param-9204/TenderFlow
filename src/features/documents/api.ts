@@ -69,6 +69,16 @@ export async function deleteChecklistItem(id: string) {
   await unwrap(supabase.from('tender_checklist_items').delete().eq('id', id));
 }
 
+/**
+ * Deletes several rows in one statement: if the database refuses any of them, none is deleted.
+ * Returns how many were deleted; rows the user may not delete are skipped by row-level security.
+ */
+export async function deleteChecklistItems(ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const rows = await unwrap(supabase.from('tender_checklist_items').delete().in('id', ids).select('id'));
+  return (rows as { id: string }[] | null)?.length ?? 0;
+}
+
 export const PENALTY_TERM_KINDS = ['PENALTY', 'TERMS'] as const;
 export type PenaltyTermKind = (typeof PENALTY_TERM_KINDS)[number];
 
