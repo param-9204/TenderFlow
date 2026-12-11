@@ -1,5 +1,6 @@
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } from 'npm:@aws-sdk/client-s3@3';
 import { getSignedUrl } from 'npm:@aws-sdk/s3-request-presigner@3';
+import { contentDisposition } from './contentDisposition.ts';
 
 const env = (k: string, d?: string) => {
   const v = Deno.env.get(k) ?? d;
@@ -164,7 +165,6 @@ const INLINE_SAFE = new Set(['application/pdf', 'image/png', 'image/jpeg']);
 export const canPreviewInline = (contentType: string) => INLINE_SAFE.has(contentType);
 
 export function presignGet(key: string, filename: string, contentType: string, versionId?: string | null, inline = false) {
-  const safe = filename.replace(/["\\\r\n]/g, '_');
   const disposition = inline && canPreviewInline(contentType) ? 'inline' : 'attachment';
   return getSignedUrl(
     presigner(),
@@ -172,7 +172,7 @@ export function presignGet(key: string, filename: string, contentType: string, v
       Bucket: bucket(),
       Key: key,
       VersionId: versionId || undefined,
-      ResponseContentDisposition: `${disposition}; filename="${safe}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+      ResponseContentDisposition: contentDisposition(disposition, filename),
       ResponseContentType: contentType,
     }),
     { expiresIn: downloadTtl() },

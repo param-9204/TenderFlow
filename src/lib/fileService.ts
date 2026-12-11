@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { invokeFunction } from '@/lib/supabase';
+import { storageErrorFromResponse } from './storageError';
 
 export const ALLOWED_MIME = [
   'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -108,7 +109,7 @@ function filenameFromUrl(url: string): string {
 /** Loads a file through ngrok with the skip header (direct links would show ngrok's warning page instead). */
 async function fetchBlob(url: string): Promise<Blob> {
   const res = await fetch(url, { headers: NGROK_SKIP });
-  if (!res.ok) throw new Error(`Download failed (${res.status})`);
+  if (!res.ok) throw await storageErrorFromResponse(res);
   return res.blob();
 }
 
@@ -176,7 +177,7 @@ export function openFileInNewTab(versionId: string): void {
 export async function fetchFileBlob(versionId: string): Promise<Blob> {
   const url = await getDownloadUrl(versionId, true);
   const res = await fetch(url, isNgrok(url) ? { headers: NGROK_SKIP } : undefined);
-  if (!res.ok) throw new Error(`Could not load the file (${res.status})`);
+  if (!res.ok) throw await storageErrorFromResponse(res);
   return res.blob();
 }
 
