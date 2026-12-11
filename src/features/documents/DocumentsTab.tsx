@@ -18,7 +18,13 @@ import { tenderKeys, useTenderDocuments } from '@/features/tenders/api';
 import type { Tender, TenderDocument } from '@/types/tender';
 import { UploadButton } from './UploadButton';
 import { DOC_CATEGORIES, checklistKeys, docCategoryLabel } from './api';
-import { DocumentPreviewDialog, fileSize } from './DocumentPreview';
+import type { TabProps } from '@/features/tenders/types';
+import { DocumentPreviewDialog, fileSize, openDocument } from './DocumentPreview';
+
+/** "All documents" tab: every file uploaded to the tender, in one place. */
+export function AllDocumentsTab({ tender }: TabProps) {
+  return <GeneralDocumentsCard tender={tender} />;
+}
 
 /** Every file on the tender: source notice, corrigenda, and the files linked to checklist items. */
 export function GeneralDocumentsCard({ tender: t }: { tender: Tender }) {
@@ -112,7 +118,7 @@ export function DocumentTable({ docs, tenderId, canUpload }: { docs: TenderDocum
                   <Td className="text-[13px]">{current ? <>{fmtDateTime(current.uploaded_at)}<div className="text-xs text-muted">{profileName(profiles.data, current.uploaded_by)}</div></> : '—'}</Td>
                   <Td>
                     <div className="flex justify-end gap-1">
-                      {current && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Preview ${d.title}`} onClick={() => setPreview({ doc: d, versionId: current.id })}><Eye className="h-4 w-4" /></Button>}
+                      {current && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Preview ${d.title}`} onClick={() => openDocument(d, current.id, () => setPreview({ doc: d, versionId: current.id }))}><Eye className="h-4 w-4" /></Button>}
                       {current && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Download ${d.title}`} disabled={download.isPending} onClick={() => download.mutate(current.id)}><Download className="h-4 w-4" /></Button>}
                       {canUpload && <UploadButton target={{ documentId: d.id }} label="New version" onDone={refreshDocs} />}
                       {versions.length > 1 && (
@@ -131,7 +137,7 @@ export function DocumentTable({ docs, tenderId, canUpload }: { docs: TenderDocum
                     </Td>
                     <Td className="text-xs text-muted tabular" colSpan={3}>{fileSize(v.size_bytes)}</Td>
                     <Td className="text-xs">{fmtDateTime(v.uploaded_at)} · {profileName(profiles.data, v.uploaded_by)}</Td>
-                    <Td className="text-right"><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Preview version ${v.version_no}`} onClick={() => setPreview({ doc: d, versionId: v.id })}><Eye className="h-4 w-4" /></Button><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Download version ${v.version_no}`} disabled={download.isPending} onClick={() => download.mutate(v.id)}><Download className="h-4 w-4" /></Button></Td>
+                    <Td className="text-right"><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Preview version ${v.version_no}`} onClick={() => openDocument(d, v.id, () => setPreview({ doc: d, versionId: v.id }))}><Eye className="h-4 w-4" /></Button><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Download version ${v.version_no}`} disabled={download.isPending} onClick={() => download.mutate(v.id)}><Download className="h-4 w-4" /></Button></Td>
                   </tr>
                 ))}
               </React.Fragment>

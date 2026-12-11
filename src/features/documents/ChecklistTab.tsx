@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ChevronDown, ChevronRight, Download, Eye, Link2, Plus, Send } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, Eye, Link2, Plus, Search, Send, X } from 'lucide-react';
 import { useAuth } from '@/app/auth';
 import { rpc } from '@/lib/supabase';
 import { downloadFile } from '@/lib/fileService';
@@ -10,7 +10,9 @@ import { fmtDate, fmtDateTime } from '@/lib/dates';
 import { errorMessage } from '@/lib/utils';
 import { canEditStage, isBefore } from '@/lib/workflow';
 import { useAction } from '@/lib/useAction';
+import { statusLabel } from '@/lib/status';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/form-controls';
 import { Badge, Card, CardHeader, Dialog, Table, Td, Th } from '@/components/ui/layout';
 import { EmptyState, ErrorState, LoadingState, ReasonDialog } from '@/components/common';
 import { Pagination, useClientPagination } from '@/components/Pagination';
@@ -21,10 +23,9 @@ import { useProfiles, profileName } from '@/features/users/api';
 import { tenderKeys, useInvalidateTender, useTenderDocuments } from '@/features/tenders/api';
 import type { TabProps } from '@/features/tenders/types';
 import { UploadButton } from './UploadButton';
-import { GeneralDocumentsCard } from './DocumentsTab';
 import { ChecklistItemDialog } from './ChecklistItemDialog';
 import { ChecklistReviewDialog, NotApplicableDialog, ReopenDialog } from './ChecklistReviewActions';
-import { DocumentPreviewDialog, fileSize, uploadedVersions } from './DocumentPreview';
+import { DocumentPreviewDialog, fileSize, openDocument, uploadedVersions } from './DocumentPreview';
 import { CHECKLIST_DONE, DOC_CATEGORIES, checklistKeys, docCategoryLabel, useChecklist, type ChecklistItem } from './api';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -52,7 +53,34 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
   const canSubmit = canEdit && t.overall_status === 'DOCUMENT_PREPARATION';
   const early = isBefore(t.overall_status, 'DOCUMENT_PREPARATION');
   const list = React.useMemo(() => items.data ?? [], [items.data]);
-  const pager = useClientPagination(list, 25);
+  const profiles = useProfiles();
+  const [search, setSearch] = React.useState('');
+  // Each item keeps its checklist number while the list is filtered.
+  const numbers = React.useMemo(() => new Map(list.map((i, idx) => [i.id, idx + 1])), [list]);
+  const filtered = React.useMemo(() => {
+    const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return list;
+    return list.filter((i) => {
+      const doc = docs.data?.find((d) => d.id === i.document_id);
+      const haystack = [
+        String(numbers.get(i.id) ?? ''),
+        i.title,
+        i.description,
+        i.clause_ref,
+        docCategoryLabel(i.category),
+        statusLabel(i.status),
+        i.is_mandatory ? 'mandatory' : 'optional',
+        i.owner_id ? profileName(profiles.data, i.owner_id) : '',
+        ...uploadedVersions(doc ?? {}).map((v) => v.original_filename),
+      ].filter(Boolean).join(' ').toLowerCase();
+      return terms.every((term) => haystack.includes(term));
+    });
+  }, [list, search, numbers, docs.data, profiles.data]);
+  const pager = useClientPagination(filtered, 25);
+  const onSearch = (value: string) => {
+    setSearch(value);
+    pager.setPage(0);
+  };
 
   const refresh = () =>
     Promise.all([
@@ -112,16 +140,43 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
             <Button size="sm" onClick={() => setEditing({ is_mandatory: true, category: 'OTHER' })}><Plus className="h-4 w-4" /> Add item</Button>
           )}
         />
+        {list.length > 0 && (
+          <div className="border-b border-border p-3">
+            <div className="relative max-w-md">
+              <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-faint" aria-hidden />
+              <Input
+                className="pr-9 pl-9"
+                type="search"
+                placeholder="Search item, description, clause, status, owner or file"
+                value={search}
+                onChange={(e) => onSearch(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && onSearch('')}
+                aria-label="Search checklist"
+              />
+              {search && (
+                <button type="button" className="absolute top-2 right-2 rounded p-0.5 text-muted hover:text-ink" aria-label="Clear search" onClick={() => onSearch('')}>
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            {search.trim() && (
+              <p className="mt-2 text-xs text-muted" aria-live="polite">{filtered.length} of {list.length} item{list.length === 1 ? '' : 's'} match</p>
+            )}
+          </div>
+        )}
         {list.length === 0 ? (
           <EmptyState title="No checklist items yet" description={open ? 'Add each document the tender asks for: registrations, EMD, tender fee, experience certificates, declarations…' : undefined} />
+        ) : filtered.length === 0 ? (
+          <EmptyState title="No matching items" description="Try a different word, or clear the search." action={<Button size="sm" variant="outline" onClick={() => onSearch('')}>Clear search</Button>} />
         ) : (
           <>
             <Table>
-              <thead><tr><Th>Item</Th><Th>Status</Th><Th>Document</Th><Th>Owner · due</Th><Th className="text-right">Actions</Th></tr></thead>
+              <thead><tr><Th className="w-10 pr-0">#</Th><Th>Item</Th><Th>Status</Th><Th>Document</Th><Th>Owner · due</Th><Th className="text-right">Actions</Th></tr></thead>
               <tbody>
-                {pager.pagedRows.map((i) => (
+                {pager.pagedRows.map((i, idx) => (
                   <ChecklistRow
                     key={i.id}
+                    number={numbers.get(i.id) ?? pager.page * pager.pageSize + idx + 1}
                     item={i}
                     tender={t}
                     doc={docs.data?.find((d) => d.id === i.document_id)}
@@ -133,7 +188,7 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
                     onNotApplicable={() => setNaItem(i)}
                     onReopen={() => setReopening(i)}
                     onUploaded={refresh}
-                    onPreview={(doc, versionId) => setPreview({ doc, versionId, acceptedId: i.accepted_version_id })}
+                    onPreview={(doc, versionId) => openDocument(doc, versionId, () => setPreview({ doc, versionId, acceptedId: i.accepted_version_id }))}
                   />
                 ))}
               </tbody>
@@ -142,8 +197,6 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
           </>
         )}
       </Card>
-
-      <GeneralDocumentsCard tender={t} />
 
       {editing && <ChecklistItemDialog tenderId={t.id} value={editing} editable={canEdit} onClose={() => setEditing(null)} onSaved={refresh} />}
       {reviewing && <ChecklistReviewDialog item={reviewing} onClose={() => setReviewing(null)} onDone={refresh} />}
@@ -171,7 +224,9 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
   );
 }
 
-function ChecklistRow({ item: i, tender: t, doc, canEdit, canReview, onOpen, onLink, onReview, onNotApplicable, onReopen, onUploaded, onPreview }: {
+function ChecklistRow({ number, item: i, tender: t, doc, canEdit, canReview, onOpen, onLink, onReview, onNotApplicable, onReopen, onUploaded, onPreview }: {
+  /** 1-based position in the whole checklist (not just the current page). */
+  number: number;
   item: ChecklistItem;
   tender: Tender;
   doc: TenderDocument | undefined;
@@ -196,6 +251,7 @@ function ChecklistRow({ item: i, tender: t, doc, canEdit, canReview, onOpen, onL
   return (
     <>
     <tr className={isDone ? 'bg-bg/40' : undefined}>
+      <Td className="w-10 pr-0 align-top font-medium text-muted tabular">{number}</Td>
       <Td className="max-w-sm min-w-60">
         <button className="text-left font-medium hover:underline hover:decoration-accent hover:decoration-2 hover:underline-offset-4" onClick={onOpen}>{i.title}</button>
         {i.description && (
@@ -275,6 +331,7 @@ function ChecklistRow({ item: i, tender: t, doc, canEdit, canReview, onOpen, onL
     </tr>
     {showVersions && doc && versions.map((v) => (
       <tr key={v.id} className="bg-bg/60">
+        <Td />
         <Td className="pl-8 text-xs" colSpan={2}>
           <span className="font-medium tabular">v{v.version_no}</span> · {v.original_filename} · {fileSize(v.size_bytes)}
           {v.id === i.accepted_version_id && <Badge tone="success" className="ml-2">Accepted</Badge>}

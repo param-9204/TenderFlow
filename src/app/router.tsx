@@ -15,6 +15,7 @@ const TenderFormPage = React.lazy(() => import('@/features/tenders/TenderFormPag
 const TenderWorkspacePage = React.lazy(() => import('@/features/tenders/TenderWorkspacePage').then((m) => ({ default: m.TenderWorkspacePage })));
 const SettingsPage = React.lazy(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const AuditPage = React.lazy(() => import('@/features/audit/AuditPage').then((m) => ({ default: m.AuditPage })));
+const FileViewerPage = React.lazy(() => import('@/features/documents/FileViewerPage').then((m) => ({ default: m.FileViewerPage })));
 
 const guard = (module: ModuleKey, el: React.ReactNode, action: Action = 'read') => (
   <RequirePermission module={module} action={action}>{el}</RequirePermission>
@@ -32,6 +33,12 @@ export const router = createBrowserRouter([
         element: <RequireAuth />,
         children: [
           { path: '/change-password', element: <ChangePasswordPage /> },
+          // Full-page file viewer, opened in its own tab (no app chrome). Access is checked server-side per file.
+          {
+            path: '/files/:versionId',
+            errorElement: <RouteError />,
+            element: <React.Suspense fallback={null}><FileViewerPage /></React.Suspense>,
+          },
           {
             element: <AppLayout />,
             children: [

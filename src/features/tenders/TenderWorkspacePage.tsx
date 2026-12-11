@@ -21,10 +21,11 @@ import { EstimationTab } from '@/features/estimation/EstimationTab';
 import { DocumentsStageTab } from '@/features/documents/ChecklistTab';
 import { PenaltyTermsTab } from '@/features/documents/PenaltyTermsTab';
 import { TenderDocumentsStrip } from '@/features/documents/TenderDocuments';
+import { AllDocumentsTab } from '@/features/documents/DocumentsTab';
 
 /**
  * Each tab shows only when the user can read its module. Members hold read on tenders, checklist and
- * documents only, so they see Overview, Documents & checklist and Submitted; Feasibility, Estimation
+ * documents only, so they see Overview, Documents & checklist, All documents and Submitted; Feasibility, Estimation
  * and Activity stay hidden instead of showing empty or error screens.
  */
 const TABS: { key: string; label: string; module: ModuleKey; Component: React.ComponentType<TabProps>; when?: (t: Tender) => boolean }[] = [
@@ -35,6 +36,7 @@ const TABS: { key: string; label: string; module: ModuleKey; Component: React.Co
   { key: 'terms', label: 'Penalty, terms & conditions', module: 'documents', Component: PenaltyTermsTab },
   { key: 'submitted', label: 'Submitted', module: 'tenders', Component: SubmittedTab, when: (t) => t.overall_status === 'SUBMITTED' },
   { key: 'activity', label: 'Activity', module: 'audit_logs', Component: ActivityTab },
+  { key: 'files', label: 'All documents', module: 'documents', Component: AllDocumentsTab },
 ];
 
 export function TenderWorkspacePage() {

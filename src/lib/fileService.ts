@@ -164,6 +164,22 @@ export async function getDownloadUrls(versionIds: string[], inline = false): Pro
 const PREVIEWABLE = ['application/pdf', 'image/png', 'image/jpeg'];
 export const canPreview = (mime: string | null | undefined) => !!mime && PREVIEWABLE.includes(mime);
 
+/** App route of the full-page file viewer (renders Word, Excel, CSV and ZIP in the browser; PDFs and images too). */
+export const fileViewerPath = (versionId: string) => `${import.meta.env.BASE_URL}files/${encodeURIComponent(versionId)}`;
+
+/** Opens the file viewer in a new tab. Call from a click handler so pop-up blockers allow it. */
+export function openFileInNewTab(versionId: string): void {
+  window.open(fileViewerPath(versionId), '_blank', 'noopener,noreferrer');
+}
+
+/** The file's bytes, for viewers that render in the browser. Nothing leaves the browser; the link is used once. */
+export async function fetchFileBlob(versionId: string): Promise<Blob> {
+  const url = await getDownloadUrl(versionId, true);
+  const res = await fetch(url, isNgrok(url) ? { headers: NGROK_SKIP } : undefined);
+  if (!res.ok) throw new Error(`Could not load the file (${res.status})`);
+  return res.blob();
+}
+
 export async function getDownloadUrl(versionId: string, inline = false): Promise<string> {
   const [r] = await getDownloadUrls([versionId], inline);
   if (!r?.allowed || !r.url) throw new Error('You do not have access to this file');

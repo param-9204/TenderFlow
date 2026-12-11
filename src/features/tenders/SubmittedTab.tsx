@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { CheckCircle2, Download, Eye } from 'lucide-react';
 import { useAuth } from '@/app/auth';
 import { supabase, unwrap } from '@/lib/supabase';
-import { canPreview, downloadFile } from '@/lib/fileService';
+import { canPreview, downloadFile, openFileInNewTab } from '@/lib/fileService';
 import { fmtDateTime } from '@/lib/dates';
 import { fmtMoney } from '@/lib/money';
 import { errorMessage } from '@/lib/utils';
@@ -68,9 +68,13 @@ export function SubmittedTab({ tender: t }: TabProps) {
   const accepted = s.documents.filter((d) => d.status === 'ACCEPTED');
 
   function openPreview(d: SubmittedDocument) {
+    if (!d.version_id) return;
+    const versionId = d.version_id;
+    // Word, Excel, CSV and ZIP open in the full-page viewer in a new tab; PDFs and images in the dialog.
+    if (!canPreview(d.mime_type)) return openFileInNewTab(versionId);
     const doc = docs.data?.find((x) => x.id === d.document_id);
-    if (doc && d.version_id) setPreview({ doc, versionId: d.version_id });
-    else if (d.version_id) downloadFile(d.version_id).catch((e) => toast.error(errorMessage(e)));
+    if (doc) setPreview({ doc, versionId });
+    else openFileInNewTab(versionId);
   }
 
   return (
@@ -119,9 +123,7 @@ export function SubmittedTab({ tender: t }: TabProps) {
                   <Td>
                     {d.version_id && (
                       <div className="flex justify-end gap-1">
-                        {canPreview(d.mime_type) && (
-                          <Button size="icon" variant="ghost" aria-label={`Preview ${d.title}`} onClick={() => openPreview(d)}><Eye className="h-4 w-4" /></Button>
-                        )}
+                        <Button size="icon" variant="ghost" aria-label={`Preview ${d.title}`} onClick={() => openPreview(d)}><Eye className="h-4 w-4" /></Button>
                         <Button size="icon" variant="ghost" aria-label={`Download ${d.title}`} onClick={() => downloadFile(d.version_id!).catch((e) => toast.error(errorMessage(e)))}>
                           <Download className="h-4 w-4" />
                         </Button>

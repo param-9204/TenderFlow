@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1796024010.8717992,
-    "seen": 1796024179.1296558,
-    "ast_hash": "866f3af16360d0da859f600ae24c39a7",
+    "mtime": 1796972671.1878748,
+    "seen": 1796972716.715403,
+    "ast_hash": "736096092f2011ef092a390413b83343",
     "semantic_hash": ""
   },
   "scripts/bootstrap-super-admin.mjs": {
@@ -36,9 +36,9 @@
     "semantic_hash": ""
   },
   "src/app/router.tsx": {
-    "mtime": 1796014928.4566703,
-    "seen": 1796015005.1727817,
-    "ast_hash": "5473010fb3810619498e47a1605549d2",
+    "mtime": 1796972671.1898677,
+    "seen": 1796972716.7168133,
+    "ast_hash": "c19e8ec432b28d9c621565422e02692c",
     "semantic_hash": ""
   },
   "src/components/DataTable.tsx": {
@@ -108,15 +108,15 @@
     "semantic_hash": ""
   },
   "src/features/documents/ChecklistTab.tsx": {
-    "mtime": 1796901934.4050364,
-    "seen": 1796902076.838256,
-    "ast_hash": "89f3babc0b08305c1642984706cd19e3",
+    "mtime": 1796972671.1908655,
+    "seen": 1796972716.7210271,
+    "ast_hash": "d926f0e34f7ff40325bd571e01229cd4",
     "semantic_hash": ""
   },
   "src/features/documents/DocumentsTab.tsx": {
-    "mtime": 1796901934.8873408,
-    "seen": 1796902076.838434,
-    "ast_hash": "94e68b47976e8fa9adc0fb090f0f32de",
+    "mtime": 1796972671.191863,
+    "seen": 1796972716.7210355,
+    "ast_hash": "6bdd24edd857219e4b180a77a233af02",
     "semantic_hash": ""
   },
   "src/features/documents/UploadButton.tsx": {
@@ -180,9 +180,9 @@
     "semantic_hash": ""
   },
   "src/features/tenders/TenderWorkspacePage.tsx": {
-    "mtime": 1796898763.9081993,
-    "seen": 1796898899.7150218,
-    "ast_hash": "c7611511908930ea71d0526a2781ce6a",
+    "mtime": 1796972690.5486,
+    "seen": 1796972716.725628,
+    "ast_hash": "9d2c7e7d6c607599c01b094a16ae084c",
     "semantic_hash": ""
   },
   "src/features/tenders/api.ts": {
@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "src/lib/fileService.ts": {
-    "mtime": 1796635138.150377,
-    "seen": 1796635182.390188,
-    "ast_hash": "838c8471b3fe85161d96c60a2f859619",
+    "mtime": 1796972671.1968493,
+    "seen": 1796972716.7284384,
+    "ast_hash": "9b625d481fe8f116b55a8de4f7bc22ef",
     "semantic_hash": ""
   },
   "src/lib/money.ts": {
@@ -372,9 +372,9 @@
     "semantic_hash": ""
   },
   "vite.config.ts": {
-    "mtime": 1796040954.9890702,
-    "seen": 1796041611.4143937,
-    "ast_hash": "9f3c72140a814d4073aa1e7cd3be11df",
+    "mtime": 1796972679.7084,
+    "seen": 1796972716.7405515,
+    "ast_hash": "0c0bc1e4bec09b36b008047419a16c7e",
     "semantic_hash": ""
   },
   "TenderFlow_Build_Spec.md": {
@@ -438,9 +438,9 @@
     "semantic_hash": ""
   },
   "src/features/tenders/SubmittedTab.tsx": {
-    "mtime": 1796037594.780177,
-    "seen": 1796037854.877902,
-    "ast_hash": "d8bb16d18b1390fad896366eef87aa9b",
+    "mtime": 1796972671.1948547,
+    "seen": 1796972716.725063,
+    "ast_hash": "45dd8053cf86b48376c6a8170c26203f",
     "semantic_hash": ""
   },
   "src/app/RouteError.tsx": {
@@ -534,9 +534,9 @@
     "semantic_hash": ""
   },
   "src/features/estimation/components/SummaryCard.tsx": {
-    "mtime": 1796039458.7957146,
-    "seen": 1796039530.1429126,
-    "ast_hash": "baf7ea41c5d74d0fc867dfa6c7d6638b",
+    "mtime": 1796905541.123249,
+    "seen": 1796972716.7231839,
+    "ast_hash": "9703fa5db03a4fe59632351316dd1d23",
     "semantic_hash": ""
   },
   "src/features/feasibility/api.ts": {
@@ -588,15 +588,15 @@
     "semantic_hash": ""
   },
   "src/features/documents/DocumentPreview.tsx": {
-    "mtime": 1796037269.98647,
-    "seen": 1796037854.8766284,
-    "ast_hash": "c073fb36ccad30caf924d218023bcdff",
+    "mtime": 1796972671.191863,
+    "seen": 1796972716.721032,
+    "ast_hash": "93f2f736c23e237f33fcef32fabfed26",
     "semantic_hash": ""
   },
   "src/features/documents/TenderDocuments.tsx": {
-    "mtime": 1796901954.973168,
-    "seen": 1796902076.8387806,
-    "ast_hash": "c3d7ae71618b039d839701381ed30c4d",
+    "mtime": 1796972671.1948547,
+    "seen": 1796972716.7212849,
+    "ast_hash": "9f35b204ed1d1fdcb8765afd443d97b0",
     "semantic_hash": ""
   },
   "src/features/estimation/components/ItemsGrid.tsx": {
@@ -606,9 +606,9 @@
     "semantic_hash": ""
   },
   "src/features/documents/TenderDocsCell.tsx": {
-    "mtime": 1796819842.61335,
-    "seen": 1796820020.9929316,
-    "ast_hash": "53317b0dfc701adda35128a00badccc4",
+    "mtime": 1796972671.1938584,
+    "seen": 1796972716.721282,
+    "ast_hash": "582f1db4eefb428624d7b38f8aae83b3",
     "semantic_hash": ""
   },
   "src/components/ui/grid.tsx": {
@@ -630,9 +630,9 @@
     "semantic_hash": ""
   },
   "src/features/documents/PenaltyTermsTab.tsx": {
-    "mtime": 1796901955.7718096,
-    "seen": 1796902076.838609,
-    "ast_hash": "ece7b6fc1e62f11ecfb1a39f306c1b36",
+    "mtime": 1796972671.1928606,
+    "seen": 1796972716.7212787,
+    "ast_hash": "bef23900e2452eb5101f2cd1530b22b0",
     "semantic_hash": ""
   },
   "src/app/auth.test.tsx": {
@@ -647,10 +647,16 @@
     "ast_hash": "3b46c483a3be046d8e82483e43ae047e",
     "semantic_hash": ""
   },
+  "src/features/documents/FileViewerPage.tsx": {
+    "mtime": 1796972548.645007,
+    "seen": 1796972716.721039,
+    "ast_hash": "f76eb47c3426559ab23b145f2c2a18d9",
+    "semantic_hash": ""
+  },
   "package-lock.json": {
-    "mtime": 1796024011.1912677,
-    "seen": 1796024179.152195,
-    "ast_hash": "fead4e056732376f7f7e3f296ee54c27",
+    "mtime": 1796972671.1868901,
+    "seen": 1796972716.7431514,
+    "ast_hash": "ae0761fd4b2021675224796e465fe6e6",
     "semantic_hash": ""
   }
 }

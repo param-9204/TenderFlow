@@ -23,7 +23,7 @@ import type { TabProps } from '@/features/tenders/types';
 import { UploadButton } from './UploadButton';
 import { DocumentTable } from './DocumentsTab';
 import { PenaltyTermDialog } from './PenaltyTermDialog';
-import { DocumentPreviewDialog, fileSize, uploadedVersions } from './DocumentPreview';
+import { DocumentPreviewDialog, fileSize, openDocument, uploadedVersions } from './DocumentPreview';
 import {
   docCategoryLabel,
   penaltyKindLabel,
@@ -164,7 +164,7 @@ export function PenaltyTermsTab({ tender: t }: TabProps) {
                     onOpen={() => setEditing(i)}
                     onLink={() => setLinking(i)}
                     onUpdated={refreshWithDocs}
-                    onPreview={(doc, versionId) => setPreview({ doc, versionId })}
+                    onPreview={(doc, versionId) => openDocument(doc, versionId, () => setPreview({ doc, versionId }))}
                   />
                 ))}
               </tbody>

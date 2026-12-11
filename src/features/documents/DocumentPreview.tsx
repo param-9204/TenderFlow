@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { Download, FileText } from 'lucide-react';
-import { canPreview, downloadFile, useFileUrl } from '@/lib/fileService';
+import { Download, ExternalLink, FileText } from 'lucide-react';
+import { canPreview, downloadFile, openFileInNewTab, useFileUrl } from '@/lib/fileService';
 import { fmtDateTime } from '@/lib/dates';
 import { useAction } from '@/lib/useAction';
 import { Button } from '@/components/ui/button';
@@ -17,8 +17,22 @@ export const uploadedVersions = (d: Pick<TenderDocument, 'document_versions'>) =
 export const fileSize = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 /**
- * Preview one document. PDFs and images show in the dialog; other types (Word, Excel, ZIP, CSV) are download-only,
- * because rendering them would mean sending the private file to a third-party viewer.
+ * Open a document's version for viewing: PDFs and images in the preview dialog (via `showDialog`), everything else
+ * (Word, Excel, CSV, ZIP) in the file viewer in a new tab. Without `versionId` the latest version is used.
+ */
+export function openDocument(doc: TenderDocument, versionId: string | null | undefined, showDialog: () => void): void {
+  const versions = uploadedVersions(doc);
+  const v = versions.find((x) => x.id === versionId) ?? versions.find((x) => x.id === doc.current_version_id) ?? versions[0];
+  if (v && !canPreview(v.mime_type)) {
+    openFileInNewTab(v.id);
+    return;
+  }
+  showDialog();
+}
+
+/**
+ * Preview one document. PDFs and images show in the dialog; other types (Word, Excel, ZIP, CSV) open in the file
+ * viewer in a new tab, which renders them in the browser (the private file is never sent to a third-party viewer).
  * `highlightVersionId` marks a version, e.g. the one accepted on the checklist.
  */
 export function DocumentPreviewDialog({ doc, initialVersionId, highlightVersionId, highlightLabel = 'Accepted', onClose }: {
@@ -45,6 +59,7 @@ export function DocumentPreviewDialog({ doc, initialVersionId, highlightVersionI
       xl
       footer={<>
         <Button variant="outline" onClick={onClose}>Close</Button>
+        {version && <Button variant="outline" onClick={() => openFileInNewTab(version.id)}><ExternalLink className="h-4 w-4" /> Open in new tab</Button>}
         {version && <Button loading={download.isPending} onClick={() => download.mutate(version.id)}><Download className="h-4 w-4" /> Download</Button>}
       </>}
     >
@@ -82,8 +97,9 @@ function FileViewer({ version }: { version: DocumentVersion }) {
     return (
       <div className="grid place-items-center gap-2 rounded-md border border-dashed border-border-strong bg-sunken px-6 py-14 text-center">
         <FileText className="h-8 w-8 text-muted" aria-hidden />
-        <p className="text-sm font-medium">No preview for this file type</p>
-        <p className="text-[13px] text-muted">Download it to open in Word, Excel or another app.</p>
+        <p className="text-sm font-medium">This file opens in a new tab</p>
+        <p className="text-[13px] text-muted">Word, Excel, CSV and ZIP files are shown in the full-page viewer.</p>
+        <Button className="mt-2" onClick={() => openFileInNewTab(version.id)}><ExternalLink className="h-4 w-4" /> Open in new tab</Button>
       </div>
     );
   }

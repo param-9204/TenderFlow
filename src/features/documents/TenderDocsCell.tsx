@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Eye, FileText } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
-import { canPreview, downloadFile } from '@/lib/fileService';
+import { canPreview, downloadFile, openFileInNewTab } from '@/lib/fileService';
 import { useAction } from '@/lib/useAction';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/layout';
@@ -63,23 +63,24 @@ function TenderDocsDialog({ tenderId, title, submitted, onClose }: { tenderId: s
   const tenderDocs = all.filter((d) => d.category === TENDER_DOC_CATEGORY && d.current_version_id);
   const sent = (submission.data?.documents ?? []).filter((d) => d.status === 'ACCEPTED' && d.version_id);
 
-  const row = (key: string, name: string, meta: string, mime: string | null, versionId: string, doc: TenderDocument | undefined) => (
+  const row = (key: string, name: string, meta: string, mime: string | null, versionId: string, doc: TenderDocument | undefined) => {
+    // PDFs and images preview in the dialog; other types (and files not loaded here) open in the viewer in a new tab.
+    const inDialog = !!doc && canPreview(mime);
+    const view = () => (inDialog ? setPreview({ doc: doc!, versionId }) : openFileInNewTab(versionId));
+    return (
     <li key={key} className="flex items-center gap-3 px-3 py-2 text-sm">
       <FileText className="h-4 w-4 shrink-0 text-muted" aria-hidden />
       <div className="min-w-0 flex-1">
-        {doc ? (
-          <button type="button" className="block max-w-full truncate text-left font-medium hover:underline hover:decoration-accent hover:decoration-2 hover:underline-offset-4" onClick={() => setPreview({ doc, versionId })}>
-            {name}
-          </button>
-        ) : <span className="block truncate font-medium">{name}</span>}
+        <button type="button" className="block max-w-full truncate text-left font-medium hover:underline hover:decoration-accent hover:decoration-2 hover:underline-offset-4" onClick={view}>
+          {name}
+        </button>
         <span className="text-xs text-muted">{meta}</span>
       </div>
-      {doc && canPreview(mime) && (
-        <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Preview ${name}`} title="Preview" onClick={() => setPreview({ doc, versionId })}><Eye className="h-4 w-4" /></Button>
-      )}
+      <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Preview ${name}`} title="Preview" onClick={view}><Eye className="h-4 w-4" /></Button>
       <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Download ${name}`} title="Download" disabled={download.isPending} onClick={() => download.mutate(versionId)}><Download className="h-4 w-4" /></Button>
     </li>
-  );
+    );
+  };
 
   return (
     <>

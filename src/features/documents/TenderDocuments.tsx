@@ -13,7 +13,7 @@ import { Dialog } from '@/components/ui/layout';
 import { tenderKeys, useTenderDocuments } from '@/features/tenders/api';
 import { checklistKeys } from './api';
 import type { Tender, TenderDocument } from '@/types/tender';
-import { DocumentPreviewDialog, fileSize, uploadedVersions } from './DocumentPreview';
+import { DocumentPreviewDialog, fileSize, openDocument, uploadedVersions } from './DocumentPreview';
 
 /** Documents received with the tender (notice, RFP, BOQ, corrigenda) are stored under this category. */
 export const TENDER_DOC_CATEGORY = 'SOURCE';
@@ -206,7 +206,7 @@ export function TenderDocumentsManager({ tender: t }: { tender: Tender }) {
             return (
               <li key={d.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                 <FileText className="h-4 w-4 shrink-0 text-muted" aria-hidden />
-                <button type="button" className="min-w-0 flex-1 truncate text-left hover:underline hover:decoration-accent hover:decoration-2 hover:underline-offset-4" onClick={() => setPreview(d)}>
+                <button type="button" className="min-w-0 flex-1 truncate text-left hover:underline hover:decoration-accent hover:decoration-2 hover:underline-offset-4" onClick={() => openDocument(d, null, () => setPreview(d))}>
                   {d.title}
                 </button>
                 {v && <span className="text-xs text-muted tabular">{fileSize(v.size_bytes)}</span>}
@@ -239,7 +239,7 @@ export function TenderDocumentsStrip({ tenderId }: { tenderId: string }) {
         <button
           key={d.id}
           type="button"
-          onClick={() => setPreview(d)}
+          onClick={() => openDocument(d, null, () => setPreview(d))}
           className="inline-flex max-w-64 items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-[13px] hover:border-accent hover:bg-accent-soft"
           title={`Preview ${d.title}`}
         >

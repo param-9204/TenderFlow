@@ -36,7 +36,8 @@ export default defineConfig({
               test: /node_modules[\\/](@radix-ui|lucide-react|sonner|@tanstack)[\\/]/,
               priority: 10,
             },
-            { name: "vendor", test: /node_modules[\\/]/, priority: 0 },
+            // File-viewer libraries stay out of the shared vendor chunk: they load only when the viewer opens.
+            { name: "vendor", test: /node_modules[\\/](?!(xlsx|docx-preview|jszip)[\\/])/, priority: 0 },
           ],
         },
       },
