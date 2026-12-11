@@ -20,6 +20,7 @@ import { UploadButton } from './UploadButton';
 import { DOC_CATEGORIES, checklistKeys, docCategoryLabel } from './api';
 import type { TabProps } from '@/features/tenders/types';
 import { DocumentPreviewDialog, fileSize, openDocument } from './DocumentPreview';
+import { DeleteVersionButton, useDeleteVersions } from './DeleteVersions';
 
 /** "All documents" tab: every file uploaded to the tender, in one place. */
 export function AllDocumentsTab({ tender }: TabProps) {
@@ -61,13 +62,15 @@ export function GeneralDocumentsCard({ tender: t }: { tender: Tender }) {
         )}
       />
       <QueryView query={docs} empty={<EmptyState title="No files uploaded" />}>
-        {(rows) => <DocumentTable docs={rows} tenderId={t.id} canUpload={canUpload} />}
+        {(rows) => <DocumentTable docs={rows} tender={t} canUpload={canUpload} />}
       </QueryView>
     </Card>
   );
 }
 
-export function DocumentTable({ docs, tenderId, canUpload }: { docs: TenderDocument[]; tenderId: string; canUpload: boolean }) {
+export function DocumentTable({ docs, tender, canUpload }: { docs: TenderDocument[]; tender: Tender; canUpload: boolean }) {
+  const tenderId = tender.id;
+  const deletion = useDeleteVersions({ tender, docs });
   const profiles = useProfiles();
   const qc = useQueryClient();
   const [expanded, setExpanded] = React.useState<string | null>(null);
@@ -120,7 +123,16 @@ export function DocumentTable({ docs, tenderId, canUpload }: { docs: TenderDocum
                     <div className="flex justify-end gap-1">
                       {current && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Preview ${d.title}`} onClick={() => openDocument(d, current.id, () => setPreview({ doc: d, versionId: current.id }))}><Eye className="h-4 w-4" /></Button>}
                       {current && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Download ${d.title}`} disabled={download.isPending} onClick={() => download.mutate(current.id)}><Download className="h-4 w-4" /></Button>}
-                      {canUpload && <UploadButton target={{ documentId: d.id }} label="New version" onDone={refreshDocs} />}
+                      {canUpload && (
+                        <UploadButton
+                          target={{ documentId: d.id }}
+                          label="New version"
+                          onDone={async () => {
+                            await refreshDocs();
+                            deletion.requestDelete({ documentId: d.id, afterUpload: true });
+                          }}
+                        />
+                      )}
                       {versions.length > 1 && (
                         <Button size="sm" variant="ghost" aria-expanded={expanded === d.id} onClick={() => setExpanded(expanded === d.id ? null : d.id)}>
                           <History className="h-4 w-4" /> {expanded === d.id ? 'Hide versions' : `Versions (${versions.length})`}
@@ -137,7 +149,7 @@ export function DocumentTable({ docs, tenderId, canUpload }: { docs: TenderDocum
                     </Td>
                     <Td className="text-xs text-muted tabular" colSpan={3}>{fileSize(v.size_bytes)}</Td>
                     <Td className="text-xs">{fmtDateTime(v.uploaded_at)} · {profileName(profiles.data, v.uploaded_by)}</Td>
-                    <Td className="text-right"><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Preview version ${v.version_no}`} onClick={() => openDocument(d, v.id, () => setPreview({ doc: d, versionId: v.id }))}><Eye className="h-4 w-4" /></Button><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Download version ${v.version_no}`} disabled={download.isPending} onClick={() => download.mutate(v.id)}><Download className="h-4 w-4" /></Button></Td>
+                    <Td className="text-right"><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Preview version ${v.version_no}`} onClick={() => openDocument(d, v.id, () => setPreview({ doc: d, versionId: v.id }))}><Eye className="h-4 w-4" /></Button><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Download version ${v.version_no}`} disabled={download.isPending} onClick={() => download.mutate(v.id)}><Download className="h-4 w-4" /></Button>{deletion.isDeletable(d, v.id) && <DeleteVersionButton versionNo={v.version_no} onClick={() => deletion.requestDelete({ documentId: d.id, preselect: [v.id] })} />}</Td>
                   </tr>
                 ))}
               </React.Fragment>
@@ -147,6 +159,7 @@ export function DocumentTable({ docs, tenderId, canUpload }: { docs: TenderDocum
       </Table>
       <Pagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={setPageSize} label="files" />
       {preview && <DocumentPreviewDialog doc={preview.doc} initialVersionId={preview.versionId} onClose={() => setPreview(null)} />}
+      {deletion.dialog}
     </>
   );
 }

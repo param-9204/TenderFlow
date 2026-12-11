@@ -24,6 +24,7 @@ import { tenderKeys, useInvalidateTender, useTenderDocuments } from '@/features/
 import type { TabProps } from '@/features/tenders/types';
 import { UploadButton } from './UploadButton';
 import { ChecklistItemDialog } from './ChecklistItemDialog';
+import { DeleteVersionButton, useDeleteVersions, type VersionDeletion } from './DeleteVersions';
 import { ChecklistReviewDialog, NotApplicableDialog, ReopenDialog } from './ChecklistReviewActions';
 import { DocumentPreviewDialog, fileSize, openDocument, uploadedVersions } from './DocumentPreview';
 import { CHECKLIST_DONE, DOC_CATEGORIES, checklistKeys, docCategoryLabel, useChecklist, type ChecklistItem } from './api';
@@ -37,6 +38,7 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
   const qc = useQueryClient();
   const items = useChecklist(t.id);
   const docs = useTenderDocuments(t.id, { module: 'documents' });
+  const deletion = useDeleteVersions({ tender: t, docs: docs.data });
   const invalidateTender = useInvalidateTender();
   const navigate = useNavigate();
   const [editing, setEditing] = React.useState<Partial<ChecklistItem> | null>(null);
@@ -188,6 +190,7 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
                     onNotApplicable={() => setNaItem(i)}
                     onReopen={() => setReopening(i)}
                     onUploaded={refresh}
+                    deletion={deletion}
                     onPreview={(doc, versionId) => openDocument(doc, versionId, () => setPreview({ doc, versionId, acceptedId: i.accepted_version_id }))}
                   />
                 ))}
@@ -199,6 +202,7 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
       </Card>
 
       {editing && <ChecklistItemDialog tenderId={t.id} value={editing} editable={canEdit} onClose={() => setEditing(null)} onSaved={refresh} />}
+      {deletion.dialog}
       {reviewing && <ChecklistReviewDialog item={reviewing} onClose={() => setReviewing(null)} onDone={refresh} />}
       {linking && <LinkDocumentDialog item={linking} docs={docs.data ?? []} onClose={() => setLinking(null)} onDone={refresh} />}
       <NotApplicableDialog item={naItem} onClose={() => setNaItem(null)} onDone={refresh} />
@@ -224,7 +228,7 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
   );
 }
 
-function ChecklistRow({ number, item: i, tender: t, doc, canEdit, canReview, onOpen, onLink, onReview, onNotApplicable, onReopen, onUploaded, onPreview }: {
+function ChecklistRow({ number, item: i, tender: t, doc, canEdit, canReview, onOpen, onLink, onReview, onNotApplicable, onReopen, onUploaded, deletion, onPreview }: {
   /** 1-based position in the whole checklist (not just the current page). */
   number: number;
   item: ChecklistItem;
@@ -238,6 +242,7 @@ function ChecklistRow({ number, item: i, tender: t, doc, canEdit, canReview, onO
   onNotApplicable: () => void;
   onReopen: () => void;
   onUploaded: () => unknown;
+  deletion: VersionDeletion;
   onPreview: (doc: TenderDocument, versionId?: string | null) => void;
 }) {
   const { can } = useAuth();
@@ -317,6 +322,8 @@ function ChecklistRow({ number, item: i, tender: t, doc, canEdit, canReview, onO
                       toast.error(errorMessage(e));
                     }
                     await onUploaded();
+                    // A new version of an existing document: offer to delete the older ones.
+                    if (i.document_id) deletion.requestDelete({ documentId: i.document_id, afterUpload: true });
                   }}
                 />
               )}
@@ -342,6 +349,7 @@ function ChecklistRow({ number, item: i, tender: t, doc, canEdit, canReview, onO
           <div className="flex justify-end gap-1">
             <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Preview version ${v.version_no}`} onClick={() => onPreview(doc, v.id)}><Eye className="h-4 w-4" /></Button>
             <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Download version ${v.version_no}`} onClick={() => downloadFile(v.id).catch((e) => toast.error(errorMessage(e)))}><Download className="h-4 w-4" /></Button>
+            {deletion.isDeletable(doc, v.id) && <DeleteVersionButton versionNo={v.version_no} onClick={() => deletion.requestDelete({ documentId: doc.id, preselect: [v.id] })} />}
           </div>
         </Td>
       </tr>

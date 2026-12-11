@@ -22,6 +22,7 @@ import { tenderKeys, useTenderDocuments } from '@/features/tenders/api';
 import type { TabProps } from '@/features/tenders/types';
 import { UploadButton } from './UploadButton';
 import { DocumentTable } from './DocumentsTab';
+import { DeleteVersionButton, useDeleteVersions, type VersionDeletion } from './DeleteVersions';
 import { PenaltyTermDialog } from './PenaltyTermDialog';
 import { DocumentPreviewDialog, fileSize, openDocument, uploadedVersions } from './DocumentPreview';
 import {
@@ -44,6 +45,7 @@ export function PenaltyTermsTab({ tender: t }: TabProps) {
   const qc = useQueryClient();
   const items = usePenaltyTerms(t.id);
   const docs = useTenderDocuments(t.id, { module: 'documents' });
+  const deletion = useDeleteVersions({ tender: t, docs: docs.data });
 
   const [filter, setFilter] = React.useState<'ALL' | PenaltyTermKind>('ALL');
   const [editing, setEditing] = React.useState<Partial<PenaltyTermItem> | null>(null);
@@ -164,6 +166,7 @@ export function PenaltyTermsTab({ tender: t }: TabProps) {
                     onOpen={() => setEditing(i)}
                     onLink={() => setLinking(i)}
                     onUpdated={refreshWithDocs}
+                    deletion={deletion}
                     onPreview={(doc, versionId) => openDocument(doc, versionId, () => setPreview({ doc, versionId }))}
                   />
                 ))}
@@ -205,7 +208,7 @@ export function PenaltyTermsTab({ tender: t }: TabProps) {
   );
 }
 
-function PenaltyTermRow({ item: i, tender: t, doc, canEdit, onOpen, onLink, onUpdated, onPreview }: {
+function PenaltyTermRow({ item: i, tender: t, doc, canEdit, onOpen, onLink, onUpdated, deletion, onPreview }: {
   item: PenaltyTermItem;
   tender: Tender;
   doc: TenderDocument | undefined;
@@ -213,6 +216,7 @@ function PenaltyTermRow({ item: i, tender: t, doc, canEdit, onOpen, onLink, onUp
   onOpen: () => void;
   onLink: () => void;
   onUpdated: () => unknown;
+  deletion: VersionDeletion;
   onPreview: (doc: TenderDocument, versionId?: string | null) => void;
 }) {
   const { can } = useAuth();
@@ -306,6 +310,7 @@ function PenaltyTermRow({ item: i, tender: t, doc, canEdit, onOpen, onLink, onUp
                     toast.error(errorMessage(e));
                   }
                   await onUpdated();
+                  if (i.document_id) deletion.requestDelete({ documentId: i.document_id, afterUpload: true });
                 }}
               />
             )}
@@ -339,6 +344,7 @@ function PenaltyTermRow({ item: i, tender: t, doc, canEdit, onOpen, onLink, onUp
             <div className="flex justify-end gap-1">
               <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Preview version ${v.version_no}`} onClick={() => onPreview(doc, v.id)}><Eye className="h-4 w-4" /></Button>
               <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Download version ${v.version_no}`} onClick={() => downloadFile(v.id).catch((e) => toast.error(errorMessage(e)))}><Download className="h-4 w-4" /></Button>
+              {deletion.isDeletable(doc, v.id) && <DeleteVersionButton versionNo={v.version_no} onClick={() => deletion.requestDelete({ documentId: doc.id, preselect: [v.id] })} />}
             </div>
           </Td>
         </tr>
@@ -389,7 +395,7 @@ function PenaltyTermsDocumentsCard({ tender: t, docs, canUpload }: { tender: Ten
       {docs.length === 0 ? (
         <EmptyState title="No penalty or terms files uploaded" />
       ) : (
-        <DocumentTable docs={docs} tenderId={t.id} canUpload={canUpload} />
+        <DocumentTable docs={docs} tender={t} canUpload={canUpload} />
       )}
     </Card>
   );
