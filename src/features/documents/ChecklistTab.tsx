@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ChevronDown, ChevronRight, Download, Eye, Link2, Plus, Search, Send, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, Eye, Link2, Plus, Search, Send, Unlink, X } from 'lucide-react';
 import { useAuth } from '@/app/auth';
 import { rpc } from '@/lib/supabase';
 import { downloadFile } from '@/lib/fileService';
@@ -13,6 +13,7 @@ import { useAction } from '@/lib/useAction';
 import { statusLabel } from '@/lib/status';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/form-controls';
+import { useConfirm } from '@/components/ui/confirm';
 import { Badge, Card, CardHeader, Dialog, Table, Td, Th } from '@/components/ui/layout';
 import { EmptyState, ErrorState, LoadingState, ReasonDialog } from '@/components/common';
 import { Pagination, useClientPagination } from '@/components/Pagination';
@@ -59,6 +60,14 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
   const [search, setSearch] = React.useState('');
   // Each item keeps its checklist number while the list is filtered.
   const numbers = React.useMemo(() => new Map(list.map((i, idx) => [i.id, idx + 1])), [list]);
+  // Checklist numbers of the items linked to each document. Two items on one document share every upload.
+  const itemsByDoc = React.useMemo(() => {
+    const m = new Map<string, number[]>();
+    list.forEach((i, idx) => {
+      if (i.document_id) m.set(i.document_id, [...(m.get(i.document_id) ?? []), idx + 1]);
+    });
+    return m;
+  }, [list]);
   const filtered = React.useMemo(() => {
     const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (terms.length === 0) return list;
@@ -182,6 +191,7 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
                     item={i}
                     tender={t}
                     doc={docs.data?.find((d) => d.id === i.document_id)}
+                    sharedWith={i.document_id ? (itemsByDoc.get(i.document_id) ?? []).filter((n) => n !== numbers.get(i.id)) : []}
                     canEdit={canEdit}
                     canReview={canReview}
                     onOpen={() => setEditing(i)}
@@ -204,7 +214,7 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
       {editing && <ChecklistItemDialog tenderId={t.id} value={editing} editable={canEdit} onClose={() => setEditing(null)} onSaved={refresh} />}
       {deletion.dialog}
       {reviewing && <ChecklistReviewDialog item={reviewing} onClose={() => setReviewing(null)} onDone={refresh} />}
-      {linking && <LinkDocumentDialog item={linking} docs={docs.data ?? []} onClose={() => setLinking(null)} onDone={refresh} />}
+      {linking && <LinkDocumentDialog item={linking} docs={docs.data ?? []} itemsByDoc={itemsByDoc} onClose={() => setLinking(null)} onDone={refresh} />}
       <NotApplicableDialog item={naItem} onClose={() => setNaItem(null)} onDone={refresh} />
       <ReopenDialog item={reopening} onClose={() => setReopening(null)} onDone={refresh} />
       {preview && (
@@ -228,12 +238,14 @@ export function DocumentsStageTab({ tender: t }: TabProps) {
   );
 }
 
-function ChecklistRow({ number, item: i, tender: t, doc, canEdit, canReview, onOpen, onLink, onReview, onNotApplicable, onReopen, onUploaded, deletion, onPreview }: {
+function ChecklistRow({ number, item: i, tender: t, doc, sharedWith, canEdit, canReview, onOpen, onLink, onReview, onNotApplicable, onReopen, onUploaded, deletion, onPreview }: {
   /** 1-based position in the whole checklist (not just the current page). */
   number: number;
   item: ChecklistItem;
   tender: Tender;
   doc: TenderDocument | undefined;
+  /** Numbers of other checklist items linked to the same document. */
+  sharedWith: number[];
   canEdit: boolean;
   canReview: boolean;
   onOpen: () => void;
@@ -252,6 +264,23 @@ function ChecklistRow({ number, item: i, tender: t, doc, canEdit, canReview, onO
   const isDone = CHECKLIST_DONE.includes(i.status);
   const versions = doc ? uploadedVersions(doc) : [];
   const latest = versions[0];
+  const confirm = useConfirm();
+  const shared = sharedWith.length > 0;
+  const sharedLabel = `item${sharedWith.length === 1 ? '' : 's'} ${sharedWith.map((n) => `#${n}`).join(', ')}`;
+  const unlink = useAction(() => rpc('unlink_checklist_document', { p_item_id: i.id }), {
+    success: 'Document unlinked',
+    onSuccess: onUploaded,
+  });
+  const onUnlink = async () => {
+    const ok = await confirm({
+      title: 'Unlink this document?',
+      description: shared
+        ? `“${i.title}” goes back to not started. The file stays on ${sharedLabel} and in All documents.`
+        : `“${i.title}” goes back to not started. The file stays in All documents and can be linked again.`,
+      confirmLabel: 'Unlink',
+    });
+    if (ok) unlink.mutate(undefined as never);
+  };
 
   return (
     <>
@@ -297,6 +326,11 @@ function ChecklistRow({ number, item: i, tender: t, doc, canEdit, canReview, onO
             </button>
           </div>
         ) : doc ? <Badge tone="warning">Upload pending</Badge> : <span className="text-muted">—</span>}
+        {shared && (
+          <p className="mt-1 rounded bg-warning-soft px-1.5 py-0.5 text-xs text-ink">
+            Same file as {sharedLabel}. A new version shows on both.
+          </p>
+        )}
       </Td>
       <Td className="text-[13px] whitespace-nowrap">
         <div>{i.owner_id ? profileName(profiles.data, i.owner_id) : <span className="text-muted">No owner</span>}</div>
@@ -328,6 +362,11 @@ function ChecklistRow({ number, item: i, tender: t, doc, canEdit, canReview, onO
                 />
               )}
               {!i.document_id && <Button size="sm" variant="ghost" onClick={onLink}><Link2 className="h-4 w-4" /> Link</Button>}
+              {i.document_id && (
+                <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Unlink document from ${i.title}`} title="Unlink document" disabled={unlink.isPending} onClick={onUnlink}>
+                  <Unlink className="h-4 w-4" />
+                </Button>
+              )}
             </>
           )}
           {canReview && REVIEWABLE.includes(i.status) && i.document_id && <Button size="sm" variant="success" onClick={onReview}>Review</Button>}
@@ -359,7 +398,13 @@ function ChecklistRow({ number, item: i, tender: t, doc, canEdit, canReview, onO
 }
 
 /** Link a file already uploaded to the tender to a checklist item. */
-function LinkDocumentDialog({ item, docs, onClose, onDone }: { item: ChecklistItem; docs: TenderDocument[]; onClose: () => void; onDone: () => unknown }) {
+function LinkDocumentDialog({ item, docs, itemsByDoc, onClose, onDone }: {
+  item: ChecklistItem;
+  docs: TenderDocument[];
+  itemsByDoc: Map<string, number[]>;
+  onClose: () => void;
+  onDone: () => unknown;
+}) {
   const uploaded = docs.filter((d) => d.current_version_id);
   const link = useAction((documentId: string) => rpc('link_checklist_document', { p_item_id: item.id, p_document_id: documentId }), {
     success: 'Document linked',
@@ -369,12 +414,20 @@ function LinkDocumentDialog({ item, docs, onClose, onDone }: { item: ChecklistIt
     },
   });
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Link a document to “${item.title}”`} description="Use a file already uploaded to this tender.">
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={`Link a document to “${item.title}”`}
+      description="Use a file already uploaded to this tender. A file linked to two items is shared: a new version of it shows on both. For a separate file, use Upload instead."
+    >
       <ul className="space-y-1">
         {uploaded.map((d) => (
           <li key={d.id}>
             <ListButton disabled={link.isPending} onClick={() => link.mutate(d.id)}>
               <span>{d.title}</span> <span className="text-xs text-muted">{docCategoryLabel(d.category)}</span>
+              {itemsByDoc.has(d.id) && (
+                <span className="text-xs font-medium text-ink"> · Linked to item {itemsByDoc.get(d.id)!.map((n) => `#${n}`).join(', ')}</span>
+              )}
             </ListButton>
           </li>
         ))}

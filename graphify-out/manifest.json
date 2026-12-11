@@ -108,15 +108,15 @@
     "semantic_hash": ""
   },
   "src/features/documents/ChecklistTab.tsx": {
-    "mtime": 1796972671.1908655,
-    "seen": 1796972716.7210271,
-    "ast_hash": "d926f0e34f7ff40325bd571e01229cd4",
+    "mtime": 1796980034.3179126,
+    "seen": 1796980092.0172849,
+    "ast_hash": "c9c3ec7e544df8b0285e0e5acb78cf88",
     "semantic_hash": ""
   },
   "src/features/documents/DocumentsTab.tsx": {
-    "mtime": 1796972671.191863,
-    "seen": 1796972716.7210355,
-    "ast_hash": "6bdd24edd857219e4b180a77a233af02",
+    "mtime": 1796974280.5233898,
+    "seen": 1796980092.0175033,
+    "ast_hash": "1c76d485be9bb21a640de69f4f22165b",
     "semantic_hash": ""
   },
   "src/features/documents/UploadButton.tsx": {
@@ -630,9 +630,9 @@
     "semantic_hash": ""
   },
   "src/features/documents/PenaltyTermsTab.tsx": {
-    "mtime": 1796972671.1928606,
-    "seen": 1796972716.7212787,
-    "ast_hash": "bef23900e2452eb5101f2cd1530b22b0",
+    "mtime": 1796974280.5183768,
+    "seen": 1796980092.01772,
+    "ast_hash": "166a826ba740f51d8cb77b5e73e15d69",
     "semantic_hash": ""
   },
   "src/app/auth.test.tsx": {
@@ -648,9 +648,27 @@
     "semantic_hash": ""
   },
   "src/features/documents/FileViewerPage.tsx": {
-    "mtime": 1796972548.645007,
-    "seen": 1796972716.721039,
-    "ast_hash": "f76eb47c3426559ab23b145f2c2a18d9",
+    "mtime": 1796973759.5581098,
+    "seen": 1796980092.0175064,
+    "ast_hash": "3dcf1a2aa2801c24b93eb2761175569b",
+    "semantic_hash": ""
+  },
+  "src/features/documents/DeleteVersions.tsx": {
+    "mtime": 1796974309.3430512,
+    "seen": 1796980092.0172904,
+    "ast_hash": "36695bf983171f22403e5afc04eee16d",
+    "semantic_hash": ""
+  },
+  "src/features/documents/docxFixups.test.ts": {
+    "mtime": 1796973784.6521697,
+    "seen": 1796980092.0186262,
+    "ast_hash": "0f935c1c76cbb4828b5c4898a3dd5b97",
+    "semantic_hash": ""
+  },
+  "src/features/documents/docxFixups.ts": {
+    "mtime": 1796973567.058631,
+    "seen": 1796980092.0186307,
+    "ast_hash": "b71fa711c8c5d0c831f465aeb457b158",
     "semantic_hash": ""
   },
   "package-lock.json": {
