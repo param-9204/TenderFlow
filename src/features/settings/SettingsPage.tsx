@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAuth } from '@/app/auth';
-import { supabase, unwrap } from '@/lib/supabase';
+import { updateRow } from '@/lib/supabase';
 import { useAction } from '@/lib/useAction';
 import { isTimeZone, zName } from '@/lib/validation';
 import { Button } from '@/components/ui/button';
@@ -43,7 +43,7 @@ function OrganizationForm({ organization }: { organization: Organization }) {
   });
   const { errors } = form.formState;
 
-  const save = useAction((v: SettingsValues) => unwrap(supabase.from('organizations').update(v).eq('id', organization.id)), {
+  const save = useAction((v: SettingsValues) => updateRow('organizations', organization.id, v), {
     success: 'Settings saved',
     onSuccess: () => qc.invalidateQueries({ queryKey: ['me', 'org'] }),
   });

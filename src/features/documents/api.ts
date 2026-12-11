@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { supabase, unwrap } from '@/lib/supabase';
+import { deleteRows, supabase, unwrap, updateRow } from '@/lib/supabase';
 import { humanize } from '@/lib/status';
 
 export interface ChecklistItem {
@@ -61,12 +61,12 @@ export function useChecklist(tenderId: string) {
 }
 
 export async function saveChecklistItem(tenderId: string, id: string | undefined, payload: Record<string, unknown>) {
-  if (id) await unwrap(supabase.from('tender_checklist_items').update(payload).eq('id', id));
+  if (id) await updateRow('tender_checklist_items', id, payload);
   else await unwrap(supabase.from('tender_checklist_items').insert({ ...payload, tender_id: tenderId }));
 }
 
 export async function deleteChecklistItem(id: string) {
-  await unwrap(supabase.from('tender_checklist_items').delete().eq('id', id));
+  await deleteRows('tender_checklist_items', [id]);
 }
 
 /**
@@ -74,9 +74,7 @@ export async function deleteChecklistItem(id: string) {
  * Returns how many were deleted; rows the user may not delete are skipped by row-level security.
  */
 export async function deleteChecklistItems(ids: string[]): Promise<number> {
-  if (ids.length === 0) return 0;
-  const rows = await unwrap(supabase.from('tender_checklist_items').delete().in('id', ids).select('id'));
-  return (rows as { id: string }[] | null)?.length ?? 0;
+  return deleteRows('tender_checklist_items', ids);
 }
 
 export const PENALTY_TERM_KINDS = ['PENALTY', 'TERMS'] as const;
@@ -129,10 +127,10 @@ export function usePenaltyTerms(tenderId: string) {
 }
 
 export async function savePenaltyTerm(tenderId: string, id: string | undefined, payload: Record<string, unknown>) {
-  if (id) await unwrap(supabase.from('tender_penalty_terms').update(payload).eq('id', id));
+  if (id) await updateRow('tender_penalty_terms', id, payload);
   else await unwrap(supabase.from('tender_penalty_terms').insert({ ...payload, tender_id: tenderId }));
 }
 
 export async function deletePenaltyTerm(id: string) {
-  await unwrap(supabase.from('tender_penalty_terms').delete().eq('id', id));
+  await deleteRows('tender_penalty_terms', [id]);
 }

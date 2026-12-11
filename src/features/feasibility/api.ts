@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { supabase, unwrap } from '@/lib/supabase';
+import { deleteRows, supabase, unwrap, updateRow } from '@/lib/supabase';
 
 export type FeasibilityDecision = 'FEASIBLE' | 'NOT_FEASIBLE';
 export type CriterionStatus = 'FEASIBLE' | 'NOT_FEASIBLE';
@@ -60,7 +60,7 @@ export async function saveCriterion(
   sortOrder: number,
   kind: CriterionKind,
 ) {
-  if (id) await unwrap(supabase.from('feasibility_criteria').update(payload).eq('id', id));
+  if (id) await updateRow('feasibility_criteria', id, payload);
   else await unwrap(supabase.from('feasibility_criteria').insert({ ...payload, kind, tender_id: tenderId, sort_order: sortOrder }));
 }
 
@@ -69,11 +69,11 @@ export async function updateCriterion(
   id: string,
   patch: Partial<Pick<FeasibilityCriterion, 'title' | 'description' | 'status'>>,
 ) {
-  await unwrap(supabase.from('feasibility_criteria').update(patch).eq('id', id));
+  await updateRow('feasibility_criteria', id, patch);
 }
 
 export async function deleteCriterion(id: string) {
-  await unwrap(supabase.from('feasibility_criteria').delete().eq('id', id));
+  await deleteRows('feasibility_criteria', [id]);
 }
 
 /**
@@ -81,7 +81,5 @@ export async function deleteCriterion(id: string) {
  * Returns how many were deleted; rows the user may not delete are skipped by row-level security.
  */
 export async function deleteCriteria(ids: string[]): Promise<number> {
-  if (ids.length === 0) return 0;
-  const rows = await unwrap(supabase.from('feasibility_criteria').delete().in('id', ids).select('id'));
-  return (rows as { id: string }[] | null)?.length ?? 0;
+  return deleteRows('feasibility_criteria', ids);
 }

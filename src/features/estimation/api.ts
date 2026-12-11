@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { rpc, supabase, unwrap } from '@/lib/supabase';
+import { deleteRows, rpc, supabase, unwrap, updateRow } from '@/lib/supabase';
 import { sum } from '@/lib/money';
 import type { PricingMethod } from '@/lib/pricing';
 
@@ -174,17 +174,17 @@ export function useFinalQuote(tenderId: string, enabled: boolean) {
 const recalculate = (versionId: string) => rpc('recalculate_estimate_version', { p_version_id: versionId });
 
 export async function saveEstimateItem(tenderId: string, versionId: string, id: string | undefined, payload: Record<string, unknown>, sortOrder: number) {
-  if (id) await unwrap(supabase.from('estimate_items').update(payload).eq('id', id));
+  if (id) await updateRow('estimate_items', id, payload);
   else await unwrap(supabase.from('estimate_items').insert({ ...payload, tender_id: tenderId, version_id: versionId, sort_order: sortOrder }));
   await recalculate(versionId);
 }
 
 export async function deleteEstimateItem(versionId: string, id: string) {
-  await unwrap(supabase.from('estimate_items').delete().eq('id', id));
+  await deleteRows('estimate_items', [id]);
   await recalculate(versionId);
 }
 
 
 export async function saveTerms(id: string, payload: Record<string, unknown>) {
-  await unwrap(supabase.from('quotation_terms').update(payload).eq('id', id));
+  await updateRow('quotation_terms', id, payload);
 }

@@ -5,7 +5,7 @@ import { UnsavedChangesGuard } from '@/components/ui/confirm';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { supabase, rpc } from '@/lib/supabase';
+import { rpc, updateRow } from '@/lib/supabase';
 import { isoToLocalInput, localInputToIso } from '@/lib/dates';
 import { humanize } from '@/lib/status';
 import { errorMessage } from '@/lib/utils';
@@ -161,8 +161,7 @@ function TenderForm({ tender }: { tender?: Tender }) {
       } else {
         const payload = toPayload(v, !deadlinesLocked, timezone);
         delete payload.is_demo;
-        const { error } = await supabase.from('tenders').update(payload).eq('id', tender.id);
-        if (error) throw error;
+        await updateRow('tenders', tender.id, payload);
         form.reset(v);
         await invalidate(tender.id);
         toast.success('Tender saved');
