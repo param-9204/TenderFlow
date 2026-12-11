@@ -205,7 +205,13 @@ function CriteriaCard({ tenderId, kind, editable }: { tenderId: string; kind: Cr
       <CardHeader
         title={copy.title}
         description={rows.length
-          ? `${count('FEASIBLE')} feasible · ${count('MAYBE')} maybe · ${count('NOT_FEASIBLE')} not feasible for us`
+          ? (
+            <span className="mt-1 flex flex-wrap gap-1.5">
+              <CountChip tone="go" n={count('FEASIBLE')} label="feasible" />
+              <CountChip tone="maybe" n={count('MAYBE')} label="maybe" />
+              <CountChip tone="no" n={count('NOT_FEASIBLE')} label="not feasible for us" />
+            </span>
+          )
           : copy.hint}
         actions={editable && can('feasibility', 'create') && (
           <Button size="sm" onClick={() => setEditing({ status: 'NOT_FEASIBLE' })}>Add {copy.noun}</Button>
@@ -237,6 +243,23 @@ function CriteriaCard({ tenderId, kind, editable }: { tenderId: string; kind: Cr
         />
       )}
     </Card>
+  );
+}
+
+const CHIP = {
+  go: 'border-go/40 bg-go-soft',
+  maybe: 'border-warning/50 bg-warning-soft',
+  no: 'border-danger/40 bg-danger-soft',
+} as const;
+const CHIP_MARK = { go: 'bg-go', maybe: 'bg-warning', no: 'bg-danger' } as const;
+
+/** Count per answer in the card header, coloured like the status tags. */
+function CountChip({ tone, n, label }: { tone: keyof typeof CHIP; n: number; label: string }) {
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-xs text-ink', CHIP[tone], n === 0 && 'opacity-60')}>
+      <span className={cn('h-2 w-2 rounded-[2px]', CHIP_MARK[tone])} aria-hidden />
+      <span className="font-semibold tabular">{n}</span> {label}
+    </span>
   );
 }
 
