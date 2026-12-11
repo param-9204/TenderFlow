@@ -39,7 +39,7 @@ export function FeasibilityTab({ tender: t }: TabProps) {
   const { can } = useAuth();
   return (
     <div className="space-y-5">
-      <DecisionCard tender={t} editable={can('feasibility', 'update') && canEditStage(t, 'feasibility')} />
+      <DecisionCard tender={t} canDecide={can('feasibility', 'update')} />
       <CriteriaCard tenderId={t.id} kind="ELIGIBILITY" editable={canEditStage(t, 'criteria')} />
       <CriteriaCard tenderId={t.id} kind="SCORE" editable={canEditStage(t, 'criteria')} />
     </div>
@@ -61,14 +61,23 @@ const KIND_COPY: Record<CriterionKind, { title: string; empty: string; hint: str
   },
 };
 
-/** Feasible yes / no. Yes moves the tender on; no stops it. */
-function DecisionCard({ tender: t, editable }: TabProps & { editable: boolean }) {
+/**
+ * Feasible yes / maybe / no. Yes and maybe move the tender on; no stops it.
+ * A "maybe" can be settled later (yes, maybe again, or no) while the tender is still in estimation or documents.
+ */
+function DecisionCard({ tender: t, canDecide }: TabProps & { canDecide: boolean }) {
   const profiles = useProfiles();
   const invalidate = useInvalidateTender();
   const decisions = useFeasibilityDecisions(t.id);
-  const [choice, setChoice] = React.useState<FeasibilityDecision | null>(null);
+  const [picked, setChoice] = React.useState<FeasibilityDecision | null>(null);
   const [confirming, setConfirming] = React.useState(false);
   const latest = decisions.data?.[0];
+  // A stored Maybe stays selected, so the card shows the current answer.
+  const storedMaybe = latest?.result === 'MAYBE';
+  const settlingMaybe = storedMaybe && (t.overall_status === 'ESTIMATION_IN_PROGRESS' || t.overall_status === 'DOCUMENT_PREPARATION');
+  const editable = canDecide && (canEditStage(t, 'feasibility') || settlingMaybe);
+  const choice = picked ?? (storedMaybe ? 'MAYBE' : null);
+  const updatingMaybe = settlingMaybe && choice === 'MAYBE';
 
   const option = (value: FeasibilityDecision, label: string, Icon: typeof Check) => {
     const selected = choice === value;
@@ -93,7 +102,11 @@ function DecisionCard({ tender: t, editable }: TabProps & { editable: boolean })
     <Card>
       <CardHeader
         title="Is this tender feasible for us?"
-        description={editable ? 'Yes moves the tender to estimation (or straight to documents if the quotation is already final). Maybe keeps it in feasibility to decide later. No stops the tender.' : undefined}
+        description={editable
+          ? settlingMaybe
+            ? 'This tender moved on as maybe. Change the answer to yes or no once you know; no stops the tender.'
+            : 'Yes or maybe moves the tender to estimation (or straight to documents if the quotation is already final). A maybe can be changed to yes or no later. No stops the tender.'
+          : undefined}
       />
       <CardBody className="space-y-4">
         {latest ? (
@@ -116,9 +129,14 @@ function DecisionCard({ tender: t, editable }: TabProps & { editable: boolean })
               {option('MAYBE', 'Maybe', HelpCircle)}
               {option('NOT_FEASIBLE', 'No, not feasible', X)}
             </fieldset>
-            <Button disabled={!choice} variant={choice === 'NOT_FEASIBLE' ? 'danger' : 'default'} onClick={() => setConfirming(true)}>
-              Save decision
-            </Button>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button disabled={!choice} variant={choice === 'NOT_FEASIBLE' ? 'danger' : 'default'} onClick={() => setConfirming(true)}>
+                {updatingMaybe ? 'Update maybe' : 'Save decision'}
+              </Button>
+              {updatingMaybe && <span className="text-[13px] text-muted">Saved as maybe. Save again to record a new reason, or choose yes or no.</span>}
+              {storedMaybe && !settlingMaybe && choice === 'MAYBE' && <span className="text-[13px] text-muted">Save to move the tender on.</span>}
+              {!choice && <span className="text-[13px] text-muted">Choose an answer above to save it.</span>}
+            </div>
           </>
         )}
       </CardBody>
@@ -126,20 +144,24 @@ function DecisionCard({ tender: t, editable }: TabProps & { editable: boolean })
       <ReasonDialog
         open={confirming && !!choice}
         onOpenChange={(o) => !o && setConfirming(false)}
-        title={choice === 'NOT_FEASIBLE' ? 'Not feasible: stop this tender' : choice === 'MAYBE' ? 'Maybe: decide later' : 'Feasible: continue with this tender'}
+        title={choice === 'NOT_FEASIBLE' ? 'Not feasible: stop this tender' : choice === 'MAYBE' ? (settlingMaybe ? 'Update maybe' : 'Maybe: continue for now') : 'Feasible: continue with this tender'}
         description={choice === 'NOT_FEASIBLE'
           ? 'The tender is stopped and can no longer be changed. This cannot be undone.'
           : choice === 'MAYBE'
-            ? 'The answer is recorded and the tender stays in feasibility. You can change it to yes or no later.'
-            : 'Feasibility is marked done and the tender moves on.'}
+            ? settlingMaybe
+              ? 'Records maybe again with a new reason. Earlier answers stay in the history.'
+              : 'Feasibility is marked done as maybe and the tender moves on. You can change it to yes or no later.'
+            : settlingMaybe
+              ? 'Records the tender as feasible. Earlier answers stay in the history.'
+              : 'Feasibility is marked done and the tender moves on.'}
         tone={choice === 'NOT_FEASIBLE' ? 'danger' : 'default'}
-        confirmLabel={choice === 'NOT_FEASIBLE' ? 'Stop tender' : choice === 'MAYBE' ? 'Save as maybe' : 'Confirm'}
+        confirmLabel={choice === 'NOT_FEASIBLE' ? 'Stop tender' : choice === 'MAYBE' ? (settlingMaybe ? 'Update maybe' : 'Save as maybe') : 'Confirm'}
         required={false}
         onConfirm={async (reason) => {
           await rpc('record_feasibility_decision', { p_tender_id: t.id, p_decision: choice, p_reason: reason || null, p_notes: null });
           await invalidate(t.id);
           setChoice(null);
-          toast.success(choice === 'NOT_FEASIBLE' ? 'Tender stopped: not feasible' : choice === 'MAYBE' ? 'Saved as maybe' : 'Marked feasible');
+          toast.success(choice === 'NOT_FEASIBLE' ? 'Tender stopped: not feasible' : choice === 'MAYBE' ? (settlingMaybe ? 'Maybe updated' : 'Saved as maybe: tender moved on') : 'Marked feasible');
         }}
       />
     </Card>
